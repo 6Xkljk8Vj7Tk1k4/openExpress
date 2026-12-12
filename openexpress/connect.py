@@ -36,6 +36,11 @@ REGISTER_PATH = "device-service/deviceregistration/device"
 # A 409 of the registration with this subcode: another account has an active subscription on
 # the device.
 SUBSCRIPTION_SUBCODE = 4091
+# The fields of a map's identifier (the answer of the map check) its activation sends back, by
+# their names in our answers (lower_keys) and as Garmin Express writes them.
+MAP_IDENTIFIER_FIELDS = {"regionpartnumber": "regionPartNumber",
+                         "mapimagepartnumber": "mapImagePartNumber",
+                         "activationrequestcode": "activationRequestCode"}
 
 
 def _hosts(client) -> dict[str, str]:
@@ -577,8 +582,11 @@ class GarminClient:
             about=answers.device_tags(device_xml), fresh=fresh)
 
     def activate_maps(self, device_xml: bytes, identifiers: list[dict]) -> dict:
-        """Never kept (the answer holds the unlock data); what was kept of the device's maps
-        is forgotten, as the activation may change it."""
+        """`identifiers`: those of the map check, of each only the fields of
+        MAP_IDENTIFIER_FIELDS that are given. Never kept (the answer holds the unlock data); what
+        was kept of the device's maps is forgotten, as the activation may change it."""
+        maps = [{name: i[key] for key, name in MAP_IDENTIFIER_FIELDS.items() if i.get(key)}
+                for i in identifiers]
         try:
             return self._omt(
                 "POST",
@@ -586,8 +594,7 @@ class GarminClient:
                 # TRANSLATORS: name of a server request (activating the maps installed on the
                 # device), shown before an error
                 _("Map activation"),
-                json={"garminDeviceXml": device_xml.decode("utf-8"),
-                      "installedMaps": identifiers},
+                json={"garminDeviceXml": device_xml.decode("utf-8"), "installedMaps": maps},
             )
         finally:
             answers.ANSWERS.forget(answers.UNIVERSAL_MAPS,

@@ -1868,6 +1868,79 @@ def map_entry(name, path, state=0, part=None, size=4, md5="0123456789ABCDEF01234
     }
 
 
+def offered_map(name, files, state=0, version=(2026, 20), remove=()):
+    """One map the map server offers, its keys as the server writes them: `files`: (path on the
+    device, part number, bytes) of each, its image first; `state`: its installationState;
+    `remove`: the files it removes. Every value is made up."""
+    import base64
+
+    return {
+        "displayName": name, "mapType": "TopoActive", "installationState": state,
+        "isReinstall": False, "canUninstall": True,
+        "release": {"majorVersion": version[0], "minorVersion": version[1]},
+        "downloadHosts": {"foregroundPrimaryHost": "https://example.org/maps/",
+                          "failoverHosts": []},
+        "filesToRemove": [{"fileName": p} for p in remove],
+        "installOptions": [{
+            "isPreferred": True,
+            "identifier": {"regionPartNumber": f"region of {name}",
+                           "mapImagePartNumber": files[0][1],
+                           "activationRequestCode": f"code of {name}"},
+            "files": [{"fileName": path, "partNumber": part, "dataType": "X",
+                       "deliverableOptions": [{
+                           "type": 1, "url": path.rsplit("/", 1)[-1],
+                           "md5": base64.b64encode(hashlib.md5(data).digest()).decode(),
+                           "sizeInBytes": len(data)}]}
+                      for path, part, data in files]}]}
+
+
+class MapServer(RecordingSession):
+    """Garmin's map service and the server of its files, made up, as the HTTP session of
+    GarminClient. `catalogs`: the maps of each answer to the map check in turn (the last one
+    from then on); `activations`: what each activation answers in turn (the last one from then
+    on): an HTTP status, an exception, or None for the unlock file Garmin/UNLOCK.gma. The files
+    of every map of the catalogs are there to download. `asked`: what was asked, in order
+    ("maps", "activate", "get NAME"); `activated`: the body of each activation."""
+
+    def __init__(self, *catalogs, activations=(None,)):
+        super().__init__()
+        self.catalogs, self.activations = list(catalogs), list(activations)
+        self.asked, self.activated = [], []
+        self.files = {}  # what is there to download, by its name
+        self.routes["unit-info/"] = response(body={"mapUpdateType": "Universal"})
+        self.routes["device-software/v1/updates"] = response(body={"updates": []})
+
+    def holds(self, *files):
+        """The bytes of `files` (as offered_map takes them) to download; gives the server."""
+        self.files.update({path.rsplit("/", 1)[-1]: data for path, _part, data in files})
+        return self
+
+    def request(self, method, url, **kw):
+        def in_turn(answers):
+            return answers.pop(0) if len(answers) > 1 else answers[0]
+
+        if "maps/universal/update" in url:
+            self.asked.append("maps")
+            return response(body={"maps": in_turn(self.catalogs)})
+        if "maps/universal/activate" in url:
+            self.asked.append("activate")
+            self.activated.append(kw["json"])
+            answer = in_turn(self.activations)
+            if isinstance(answer, Exception):
+                raise answer
+            if answer is not None:
+                return response(answer, b"")
+            return response(body={"unlocks": [{"filename": "Garmin/UNLOCK.gma",
+                                               "gma": "VU5MT0NL"}]})
+        if url.startswith("https://example.org/maps/"):
+            name = url.split("?")[0].rsplit("/", 1)[-1]
+            self.asked.append(f"get {name}")
+            answer = response(body=self.files[name])
+            assert answer.content == self.files[name]  # read: now it is given in pieces too
+            return answer
+        return super().request(method, url, **kw)
+
+
 # A component in Garmin/RegionMaps: a device that names it has that folder for its own files.
 REGION_COMPONENT = """  <UpdateFile><PartNumber>006-D0005-00</PartNumber><Version><Major>1</Major>
    <Minor>10</Minor></Version><Path>Garmin/RegionMaps</Path><FileName>made_up.rgn</FileName>

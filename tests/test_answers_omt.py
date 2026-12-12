@@ -167,7 +167,8 @@ def test_check_again_on_the_maps_page_asks_anew(server, monkeypatch):
 def test_an_activated_map_forgets_the_maps_of_the_device(server):
     client = _client(server)
     client.universal_maps(XML)
-    client.activate_maps(XML, [{"id": 1}])
+    client.activate_maps(XML, [{"regionpartnumber": "a region", "mapimagepartnumber": "an image",
+                                "activationrequestcode": "a code"}])
     client.universal_maps(XML)
     assert _paths(server) == ["universal/update", "universal/activate", "universal/update"]
 

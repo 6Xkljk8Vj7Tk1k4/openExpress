@@ -32,12 +32,14 @@ import pytest
 from conftest import DEVICE_XML
 from fakes import (
     REGION_COMPONENT,
+    MapServer,
     descendants,
     drawn_node,
     gtk_complaints,
     iterate,
     make_client,
     map_entry,
+    offered_map,
     offered_update,
     on_screen,
     program_style,
@@ -2236,3 +2238,89 @@ def test_check_again_takes_the_age_away(review, clock, monkeypatch):
     software, maps = _states(r)
     assert _rows(r) == (checked_text(software, asked, clock.current), maps)
     assert _maps_page(r) == ("", _maps_use(), "")
+
+
+# --- the Maps page with Garmin's map service behind it -----------------------------------------
+
+# The files of a made-up map in two versions, as a watch has them: other names and the same part
+# number but for its end, which goes up with the version (the image first).
+NORTH = "Made-up North"
+NORTH_OLD = [("Garmin/D9001019A.img", "006-D9001-19", b"old image " * 300),
+             ("Garmin/D9001019B.typ", "006-D9002-19", b"old names " * 20)]
+NORTH_NEW = [("Garmin/D9001020A.img", "006-D9001-20", b"new image " * 500),
+             ("Garmin/D9001020B.typ", "006-D9002-20", b"new names " * 30)]
+
+
+def _north_update() -> dict:
+    """Garmin's new version of the map North, on the device in its old one."""
+    return offered_map(NORTH, NORTH_NEW, state=1, remove=[path for path, _part, _b in NORTH_OLD])
+
+
+def _watch_with_maps(r, server, files=()):
+    """The made-up watch plugged in and opened, `files` (path, part number, bytes) on it, its
+    client asking `server` (fakes.MapServer)."""
+    from openexpress.settings import Consumer
+
+    shape = SHAPES["watch"]
+    root = r.root / "maps-asked"
+    if not root.exists():
+        make_device(root, shape)
+        for path, _part, data in files:
+            (root / path).write_bytes(data)
+    s = session_of(root, shape)
+    s.client.http = server
+    s.client.consumer = Consumer("made-up-key", "made-up-secret", "madeupsalt")
+    r.plugged["now"] = s
+    r.win.refresh_device()
+    wait(lambda: r.win.session is s and not r.win.busy, "the watch opened")
+    return s
+
+
+def _maps_shown(r) -> dict[str, dict[str, tuple[str, list]]]:
+    """The Maps page chosen as the user chooses it, read to its end: the rows of each of its
+    groups by their titles, each with its subtitle and its buttons."""
+    from gi.repository import Adw, Gtk
+
+    sec = r.win.sections["maps"]
+    r.win.select_section("maps")
+    wait(lambda: sec.loaded and not r.win.busy
+         and sec.stack.get_visible_child_name() == "content", "the page Maps")
+    return {g.get_title(): {row.get_title(): (row.get_subtitle() or "", [
+        b for b in descendants(row) if isinstance(b, Gtk.Button)])
+        for row in descendants(g) if isinstance(row, Adw.ActionRow)} for g in sec.groups}
+
+
+def _buttons_of(row) -> list[str]:
+    """What the buttons of a row of _maps_shown say: their label, else their tooltip."""
+    return [b.get_label() or b.get_tooltip_text() for b in row[1]]
+
+
+def _install_map(r, name: str, label: str) -> None:
+    """The button `label` (Install, Update) of the map `name` clicked and its question accepted,
+    the install run to its end and the page read again after it."""
+    from openexpress.i18n import _
+
+    (button,) = [b for rows in _maps_shown(r).values() for title, row in rows.items()
+                 if title == name for b in row[1] if b.get_label() == _(label)]
+    asked, before = len(r.asked), r.win.maps_cache
+    button.emit("clicked")
+    wait(lambda: len(r.asked) > asked, "the question")
+    dialog = r.asked[-1]
+    assert turn_until(lambda: dialog.get_mapped() and dialog.get_response_enabled("ok"), 30), (
+        "the answer not available")
+    _click_answer(dialog, "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+
+
+def test_an_update_of_a_map_is_activated_under_garmin_express_s_names(review):
+    """Update clicked: the activation names the map in the three fields Garmin Express sends."""
+    server = MapServer([_north_update()]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, NORTH_OLD)
+    _install_map(r, NORTH, "Update")
+    (body,) = server.activated
+    assert body["installedMaps"] == [{"regionPartNumber": "region of Made-up North",
+                                      "mapImagePartNumber": "006-D9001-20",
+                                      "activationRequestCode": "code of Made-up North"}]
+    for path, _part, data in NORTH_NEW:
+        assert (s.storage.root / path).read_bytes() == data
