@@ -102,6 +102,9 @@ class MapFile:
     url: str
     md5: str | None
     size: int
+    # "006-D1234-19": the same for every version of the file but for its end, which goes up with
+    # the version (_numbered); "" when the server gives none.
+    part_number: str = ""
 
 
 @dataclass
@@ -146,8 +149,9 @@ class UniversalMap:
     # The cleanup rules of the answer, for every map as Garmin Express keeps them (only
     # shown: cleanup_plan).
     cleanup_rules: tuple[CleanupRule, ...] = ()
-    # The size of each of its files on the device (also those a newer version removes), by
-    # its path in lower case, as mark_waiting found them; None when they are not known (not
+    # The size of each of its files on the device (also those a newer version removes, and, of a
+    # map on the device, those GarminDevice.xml lists in another version), by its path in lower
+    # case, as mark_waiting found them; None when they are not known (not
     # checked against the device, its listing failed, or a folder of its files is hidden and
     # was not read).
     device_sizes: dict[str, int] | None = None
@@ -159,9 +163,14 @@ class UniversalMap:
     # (mark_waiting), the files of the maps the server sees there left out. Any: another version
     # of it, not known which, so it is not offered (passed_over).
     other_sizes: int = 0
+    # A map the server calls not installed while the device lists its image in a later version
+    # (mark_waiting): Garmin's server answers from an older and a newer catalog by turns, and the
+    # older one does not know the files of the newer version. Its state is then 3, as the server
+    # gives it when it does know them.
+    newer_listed: bool = False
 
     # The states of the server ("installationState"): 0 not installed, 1 installed, 2 partly
-    # on the device, 3 a newer version on the device.
+    # on the device, 3 a newer version on the device (also newer_listed).
 
     @property
     def listed(self) -> bool:
@@ -672,6 +681,7 @@ def parse_maps(response: dict) -> list[UniversalMap]:
                 url=deliv.get("url") or "",
                 md5=md5,
                 size=int(deliv.get("sizeinbytes") or 0),
+                part_number=str(f.get("partnumber") or ""),
             ))
         if unchecked:
             log.info("maps: the server gave no valid MD5 for %d file(s) of %s; it cannot be "
@@ -714,13 +724,49 @@ def find(maps: list[UniversalMap], name: str) -> UniversalMap:
                    .format(names="; ".join(m.name for m in partial)))
 
 
+_NUMBERED = re.compile(r"(.+)-(\d+)")
+
+
+def _numbered(part_number) -> tuple[str, int] | None:
+    """A part number as what every version of the file has in common and its end, the version;
+    None for anything else."""
+    found = _NUMBERED.fullmatch(part_number) if isinstance(part_number, str) else None
+    return (found[1], int(found[2])) if found else None
+
+
+def _listed_files(device) -> dict[str, list[tuple[int, str]]]:
+    """The files GarminDevice.xml lists, by what the versions of each have in common in their part
+    number: the end of the number and the path, in lower case."""
+    out: dict[str, list[tuple[int, str]]] = {}
+    for f in getattr(device, "update_files", None) or []:
+        number = _numbered(f.part_number)
+        if number is not None:
+            path = posixpath.join(_device_path(f.path).strip("/"), f.filename).casefold()
+            out.setdefault(number[0], []).append((number[1], path))
+    return out
+
+
+def _mark_newer(maps: list[UniversalMap], listed: dict[str, list[tuple[int, str]]]) -> None:
+    """Sets `newer_listed` on the maps the server calls not installed whose image the device
+    lists (`listed`, _listed_files) in a later version. Only the image tells: other files may be
+    those of another map on the device too. Never removed: the answer names only the older
+    version's files, so a part of the newer one would stay."""
+    for m in maps:
+        image = _numbered(m.identifier.get("mapimagepartnumber"))
+        if m.state == 0 and image is not None and any(
+                end > image[1] for end, _path in listed.get(image[0], ())):
+            m.newer_listed, m.state, m.can_uninstall = True, 3, False
+
+
 def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> None:
     """Sets `waiting` on the maps written to or removed from the device that the device has
     not taken in yet: it does that when it is unplugged, and only then do GarminDevice.xml and
     so Garmin's server know. Read from the files on the device against the server's list,
     nothing remembered; none is marked when the files cannot be listed. With the `device`
-    (its GarminDevice.xml): the maps whose files go to a folder it hides inside a seen one
-    (hidden_inside)."""
+    (its GarminDevice.xml): the maps newer there than the server knows (newer_listed), and those
+    whose files go to a folder it hides inside a seen one (hidden_inside)."""
+    listed = _listed_files(device)
+    _mark_newer(maps, listed)
     for m in maps:
         m.hidden_inside = None
         m.waiting = None
@@ -767,6 +813,11 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
     for m in maps:
         paths = {p.casefold() for p in m.all_paths}
         if not any(posixpath.dirname(p) in unread for p in paths):
+            if m.listed:
+                # Also in a version the answer does not name (an older catalog of the server's).
+                numbers = (_numbered(f.part_number) for f in m.files)
+                paths |= {path for number in numbers if number is not None
+                          for _end, path in listed.get(number[0], ())}
             m.device_sizes = {p: present[p] for p in paths if p in present}
     for m in maps:
         # Written: the server does not have the map (or has an older version), yet every file
@@ -797,6 +848,8 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
             # No folder of its files is seen: that says nothing of the map.
             m.unseen = True
             continue
+        if m.newer_listed:
+            continue  # its files on the device have names the answer does not know
         if own and not any(p in present for p in own):
             removed.append(m)
     for m in removed:

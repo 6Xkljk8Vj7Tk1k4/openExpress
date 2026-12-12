@@ -29,6 +29,7 @@ from fakes import hidden_at, map_entry
 
 from openexpress import hidden_folders, maps, updates
 from openexpress.device.storage import LocalStorage
+from openexpress.device.xmldevice import UpdateFile
 
 ROOT = Path(__file__).resolve().parent.parent
 MADE_UP = sorted((ROOT / "tests" / "data" / "write_routes").glob("*.json"))
@@ -65,7 +66,8 @@ def _device(root: Path, data: dict) -> tuple[LocalStorage, dict[str, str], types
             (root / folder).mkdir(parents=True, exist_ok=True)
     storage = LocalStorage(root)
     device = types.SimpleNamespace(update_files=[
-        types.SimpleNamespace(path=f, filename="file") for f in named])
+        UpdateFile(part_number=f"006-D{n:04d}-00", version="1.00", path=f, filename="file")
+        for n, f in enumerate(named)])
     return storage, updates.hidden_inside(storage, device), device
 
 

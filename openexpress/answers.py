@@ -126,9 +126,9 @@ MAP_FIELDS = frozenset({
     "deliverableoptions", "description", "displayname", "downloadhosts", "eulaurls",
     "externalpath", "failoverhosts", "filematch", "filename", "files", "filestoremove",
     "foregroundprimaryhost", "geographicregion", "identifier", "installationstate",
-    "installoptions", "ispreferred", "isreinstall", "majorversion", "maptype", "md5",
-    "minorversion", "path", "productgroupname", "release", "restriction", "restrictiontype",
-    "sizeinbytes", "title", "type", "url"})
+    "installoptions", "ispreferred", "isreinstall", "majorversion", "mapimagepartnumber",
+    "maptype", "md5", "minorversion", "partnumber", "path", "productgroupname", "release",
+    "restriction", "restrictiontype", "sizeinbytes", "title", "type", "url"})
 # The kinds kept on disk too, with the fields of each that go there (at any depth); a kind
 # not here stays in memory only (the account's country).
 DISK_FIELDS: dict[str, frozenset[str]] = {

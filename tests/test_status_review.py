@@ -37,6 +37,7 @@ from fakes import (
     drawn_node,
     gtk_complaints,
     iterate,
+    listed_files,
     make_client,
     map_entry,
     map_pauses,
@@ -2258,9 +2259,9 @@ def _north_update() -> dict:
     return offered_map(NORTH, NORTH_NEW, state=1, remove=[path for path, _part, _b in NORTH_OLD])
 
 
-def _watch_with_maps(r, server, files=()):
-    """The made-up watch plugged in and opened, `files` (path, part number, bytes) on it, its
-    client asking `server` (fakes.MapServer)."""
+def _watch_with_maps(r, server, files=(), listed=()):
+    """The made-up watch plugged in and opened, `files` (path, part number, bytes) on it, those of
+    `listed` in its GarminDevice.xml, its client asking `server` (fakes.MapServer)."""
     from openexpress.settings import Consumer
 
     shape = SHAPES["watch"]
@@ -2269,6 +2270,7 @@ def _watch_with_maps(r, server, files=()):
         make_device(root, shape)
         for path, _part, data in files:
             (root / path).write_bytes(data)
+        xml_with(root, listed_files(*listed), folder="Garmin")
     s = session_of(root, shape)
     s.client.http = server
     s.client.consumer = Consumer("made-up-key", "made-up-secret", "madeupsalt")
@@ -2474,3 +2476,39 @@ def test_the_window_opened_again_shows_the_answer_kept_on_disk(review, clock, tm
         asked.append((server.asked.count("maps"), "Update" in row[1]))
         unplug(r)
     assert asked == [(1, True), (1, True), (2, False)]
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tmp_path, language,
+                                                                      width):
+    """The watch has North in the version of Garmin's newer catalog and the older one answers,
+    which calls it not installed: it stays in On the Device as newer than the version Garmin
+    offers, without a button (no Install of the older version beside it, no Remove that knows only
+    the old names), it is not among the maps to download, and Maps use counts its files. The same
+    from the answer on disk, the window opened again. Pictures: shape "older-catalog" in the
+    review."""
+    from openexpress import answers
+    from openexpress.i18n import _, human_size
+
+    server = MapServer([offered_map(NORTH, NORTH_OLD, version=(2026, 11)),
+                        offered_map("Made-up East", [("Garmin/D9005019A.img", "006-D9005-19",
+                                                      b"east image")], version=(2026, 11))])
+    answers.ANSWERS.disk = answers.Disk(tmp_path / "answers")
+    for opened in ("asked", "from-disk"):
+        answers.ANSWERS.clear()  # the second time: another process
+        r = review(language, width)
+        r.shape = "older-catalog"
+        _watch_with_maps(r, server, NORTH_NEW, listed=NORTH_NEW)
+        shown = _said(_maps_shown(r))
+        shot(r, opened)
+        newer = _("newer than version {version} Garmin offers").format(version="2026.11")
+        if language == "en":
+            assert newer == "newer than version 2026.11 Garmin offers"
+        assert shown[_("On the Device")][NORTH] == (f"TopoActive\u00a0· {newer}", [])
+        assert list(shown[_("Available")]) == ["Made-up East"]
+        used = human_size(sum(len(data) for _path, _part, data in NORTH_NEW))
+        assert _("Maps use {size}").format(size=used) in [
+            said for said, _buttons in shown[_("On the Device")].values()]
+        unplug(r)
+    assert server.asked == ["maps"]

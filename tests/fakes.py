@@ -1981,6 +1981,16 @@ def xml_with(root, block, folder="GARMIN"):
     return root
 
 
+def listed_files(*files) -> str:
+    """The `files` of a map (as offered_map takes them) as GarminDevice.xml lists them, for
+    xml_with: each with its part number, a version and its place."""
+    return "".join(
+        f"  <UpdateFile><PartNumber>{part}</PartNumber><Version><Major>26</Major>"
+        f"<Minor>{part.rsplit('-', 1)[1]}</Minor></Version><Path>{path.rsplit('/', 1)[0]}</Path>"
+        f"<FileName>{path.rsplit('/', 1)[1]}</FileName></UpdateFile>\n"
+        for path, part, _data in files)
+
+
 def hidden_at(folder: str, hidden: list[str]) -> str | None:
     """The folder of `hidden` (the folders a device hides) that `folder` is or is in, in any
     letter case; None when it is seen."""
