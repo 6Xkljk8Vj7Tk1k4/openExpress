@@ -106,6 +106,21 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.17.6" date="2026-12-19">
+      <description translate="no">
+        <p>A maintenance release with clearer words for updates of components and one fix on the command line.</p>
+        <ul>
+          <li><em>Updates.</em> When the only updates are for components of the device, such as a map support file or a
+          sensor's firmware, the window and openexpress status now say so: “Component update” instead of “Update
+          available”. openexpress updates says how many offers it left out because the device has the same or a newer
+          version.</li>
+          <li><em>Playlists.</em> openexpress music playlist now works like the window: it skips tracks it cannot add
+          and says why, copies a track listed twice only once, and keeps the order of the list.</li>
+          <li><em>Devices.</em> Forerunner 735XT added to the list of devices reported working by users. Thanks to
+          elja1977 for the report (#108).</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.17.5" date="2026-12-11">
       <description translate="no">
         <p>openExpress no longer replaces a file on the device with an older version. An offer now counts as an update
