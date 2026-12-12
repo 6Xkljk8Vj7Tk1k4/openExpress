@@ -1900,12 +1900,13 @@ class MapServer(RecordingSession):
     from then on); `activations`: what each activation answers in turn (the last one from then
     on): an HTTP status, an exception, or None for the unlock file Garmin/UNLOCK.gma. The files
     of every map of the catalogs are there to download. `asked`: what was asked, in order
-    ("maps", "activate", "get NAME"); `activated`: the body of each activation."""
+    ("maps", "activate", "get NAME"); `sent_to`: the address of each request; `activated`: the
+    body of each activation."""
 
     def __init__(self, *catalogs, activations=(None,)):
         super().__init__()
         self.catalogs, self.activations = list(catalogs), list(activations)
-        self.asked, self.activated = [], []
+        self.asked, self.sent_to, self.activated = [], [], []
         self.files = {}  # what is there to download, by its name
         self.routes["unit-info/"] = response(body={"mapUpdateType": "Universal"})
         self.routes["device-software/v1/updates"] = response(body={"updates": []})
@@ -1919,6 +1920,7 @@ class MapServer(RecordingSession):
         def in_turn(answers):
             return answers.pop(0) if len(answers) > 1 else answers[0]
 
+        self.sent_to.append(url)
         if "maps/universal/update" in url:
             self.asked.append("maps")
             return response(body={"maps": in_turn(self.catalogs)})
