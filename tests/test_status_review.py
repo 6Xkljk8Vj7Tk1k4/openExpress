@@ -2421,18 +2421,36 @@ def test_the_bar_says_the_download_the_activation_the_download_and_the_copy(revi
     assert server.asked == ["maps", "get D9001020B.typ", "activate", "get D9001020A.img"]
 
 
-def test_a_map_whose_activation_failed_is_still_offered(review, monkeypatch):
-    """Update clicked and the activation answered by HTTP 500: once the error is said, the map is
-    still on the page with its update and its button, though the server's next answer would come
-    from the catalog without it."""
+# What the window says of a map Garmin's server did not activate, in English and Polish.
+NOT_ACTIVATED = {
+    "en": ("Map Not Installed", (
+        "Garmin's server did not activate the map (Map activation: server error (HTTP 500)). "
+        "Nothing on the device was changed, and what was downloaded is kept. Try again later.")),
+    "pl": ("Nie zainstalowano mapy", (
+        "Serwer Garmina nie aktywował mapy (Aktywacja mapy: błąd serwera (HTTP 500)). Na "
+        "urządzeniu nic się nie zmieniło, a\u00a0to, co pobrano, zostaje. Spróbuj ponownie "
+        "później.")),
+}
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_a_map_whose_activation_failed_is_still_offered(review, monkeypatch, language, width):
+    """Update clicked and the activation answered by HTTP 500: the error says that the device was
+    not changed; once it is closed, the map is still on the page with its update and its button,
+    though the server's next answer would come from the catalog without it. Pictures: shape
+    "activation" in the review."""
     server = MapServer([_north_update()], [_north_old_catalog()], activations=[500]).holds(
         *NORTH_NEW)
     pauses = map_pauses(monkeypatch)
-    r = review("en", WIDE)
+    r = review(language, width)
+    r.shape = "activation"
     _watch_with_maps(r, server, NORTH_OLD)
     first = _said(_maps_shown(r))
     _install_map(r, NORTH, "Update")
-    _close_error(r, "Map Not Installed")
+    heading, said = NOT_ACTIVATED[language]
+    shot(r, "failed")
+    assert _close_error(r, heading) == said
     assert len(server.activated) == 4 and pauses == [5, 5, 5]
     assert [a for a in server.asked if a.startswith("get ")] == ["get D9001020B.typ"]
     assert _said(_maps_shown(r)) == first

@@ -63,8 +63,18 @@ class MapError(UserFacingError):
 
 
 class ActivationFailed(MapError):
-    """Garmin's server did not activate the map: nothing on the device was changed, and what was
-    downloaded stays in the cache. Another map may still be installed."""
+    """Garmin's server did not activate the map (`error`: what the last request said): nothing on
+    the device was changed, and what was downloaded stays in the cache. Another map may still be
+    installed."""
+
+    def __init__(self, error) -> None:
+        # TRANSLATORS: error of a map install or update, in the window and on the command line. To
+        # activate a map: to ask Garmin's server for the file that unlocks it on this device;
+        # {error}: the name of the request and what went wrong, e.g. "Map activation: server
+        # error (HTTP 500)"; "what was downloaded": the files of the map on this computer
+        super().__init__(_("Garmin's server did not activate the map ({error}). Nothing on the "
+                           "device was changed, and what was downloaded is kept. Try again "
+                           "later.").format(error=error))
 
 
 @dataclass(frozen=True)
@@ -1216,7 +1226,7 @@ def _activated(m: UniversalMap, activate, sleep: Callable[[float], None]) -> dic
                         m.version, attempt, ACTIVATION_TRIES, type(e).__name__,
                         f", HTTP {e.status}" if e.status else "", extra=applog.TOLD)
             if attempt == ACTIVATION_TRIES:
-                raise ActivationFailed(str(e)) from e
+                raise ActivationFailed(e) from e
         attempt += 1
         sleep(ACTIVATION_PAUSE_S)
 

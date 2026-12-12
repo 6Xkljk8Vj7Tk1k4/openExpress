@@ -65,6 +65,10 @@ def test_an_activation_leaves_out_an_empty_field_and_any_other(served, device_ro
 # --- a server that fails ------------------------------------------------------------------------
 
 
+NOT_ACTIVATED = ("Garmin's server did not activate the map ({}). Nothing on the device was changed, "
+                 "and what was downloaded is kept. Try again later.")
+
+
 def _files(root) -> dict:
     return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
             if p.is_file()}
@@ -94,15 +98,16 @@ def test_an_activation_that_fails_twice_is_tried_again_and_the_map_installed(
                      "ApiError, HTTP 500" for n in (1, 2)]
 
 
-@pytest.mark.parametrize("answer, said", [
-    (500, "Error: Map activation: server error (HTTP 500)"),
-    (404, "Error: Map activation: HTTP 404"),
-    (401, "Error: Map activation: the sign-in has expired (HTTP 401). Sign in again."),
-    (b"not JSON", "Error: Map activation: Garmin's server gave an answer openExpress"),
-    (requests.ConnectionError("made up"), "Error: Map activation: network error ("),
+@pytest.mark.parametrize("answer, why", [
+    (500, "Map activation: server error (HTTP 500)"),
+    (404, "Map activation: HTTP 404"),
+    (401, "Map activation: the sign-in has expired (HTTP 401). Sign in again."),
+    (b"not JSON", ("Map activation: Garmin's server gave an answer openExpress does not understand; "
+                   "try again later")),
+    (requests.ConnectionError("made up"), "Map activation: network error (no connection)"),
 ], ids=["500", "404", "401", "not-read", "no-network"])
 def test_an_activation_that_always_fails_is_tried_four_times_and_changes_nothing(
-        served, device_root, monkeypatch, capsys, answer, said):
+        served, device_root, monkeypatch, capsys, answer, why):
     """Asked once the first file, the smallest, is here: the others are not downloaded, nothing
     on the device changes, and the one here stays for the next install."""
     pauses = map_pauses(monkeypatch)
@@ -113,11 +118,21 @@ def test_an_activation_that_always_fails_is_tried_four_times_and_changes_nothing
     assert server.asked == ["maps", "get D9001020B.typ", *["activate"] * 4]
     assert pauses == [5, 5, 5]
     assert _files(device_root) == before
-    assert said in capsys.readouterr().err
+    assert capsys.readouterr().err.splitlines()[-1] == f"Error: {NOT_ACTIVATED.format(why)}"
     server.activations = [None]
     server.asked.clear()
     assert _install(device_root) == 0
     assert server.asked == ["activate", "get D9001020A.img"]
+
+
+def test_an_activation_that_fails_is_said_in_polish(served, device_root, monkeypatch, capsys):
+    map_pauses(monkeypatch)
+    served(MapServer([offered_map(NORTH, [IMAGE])], activations=[500]).holds(IMAGE))
+    assert main(["--lang", "pl", "--path", str(device_root), "maps", "install", NORTH,
+                 "--apply"]) == 1
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        "Błąd: Serwer Garmina nie aktywował mapy (Aktywacja mapy: błąd serwera (HTTP 500)). Na "
+        "urządzeniu nic się nie zmieniło, a to, co pobrano, zostaje. Spróbuj ponownie później.")
 
 
 def test_ctrl_c_in_the_pause_between_two_tries_stops_at_once(served, device_root, monkeypatch,
@@ -176,7 +191,8 @@ def test_an_update_of_every_map_goes_on_after_one_that_is_not_activated(
     assert (garmin / "D9003020A.img").read_bytes() == SOUTH_IMAGE[2]
     assert not (garmin / "D9003019A.img").exists()
     said = capsys.readouterr()
-    assert said.err.count("Error: ") == 1 and "Error: Map activation: server error" in said.err
+    assert said.err.splitlines() == [
+        "Error: " + NOT_ACTIVATED.format("Map activation: server error (HTTP 500)")]
     assert said.out.count("The map will be loaded after the device is unplugged.") == 1
     assert two_updates.asked == ["maps", "get D9001020B.typ", *["activate"] * 4,
                                  "get D9003020A.img", "activate"]
