@@ -38,6 +38,11 @@ ENVIRONMENTS: dict[str, dict[str, str]] = {
 # create an account. GarminExpress_WIN_Default it gives only to sign-ins that may create one.
 SSO_CLIENT_ID = "GarminExpress_WIN_ShowLegalTerms"
 UPLOAD_CONFIG_CLIENT_ID = "express-windows"
+# The version of Garmin Express the requests carry (Garmin-Client-Version) unless the user wrote
+# another into settings.json, and those openExpress itself wrote there at the first start before:
+# no choice of the user's.
+CLIENT_VERSION = "8.0.1.0"
+FORMER_CLIENT_VERSIONS = ("7.29.1.0",)
 
 class SetupError(UserFacingError):
     pass
@@ -63,7 +68,7 @@ class Settings:
     environment: str = "production"
     chosen_locale: str = ""  # from `setup --locale`; empty: the language of the system
     client_name: str = "express"
-    client_version: str = "7.29.1.0"
+    client_version: str = CLIENT_VERSION  # written only when it is another: the user's own
     client_platform: str = "Windows"
     client_platform_version: str = "10.0.19045.0"
     client_guid: str = ""
@@ -117,6 +122,8 @@ class Settings:
                 raise SetupError(_("The settings file {path} is damaged; fix or delete it.")
                                  .format(path=path))
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        if known.get("client_version") in FORMER_CLIENT_VERSIONS:
+            del known["client_version"]
         s = cls(**known)
         # Keys owned by other parts of the program (e.g. "ui_language") survive save().
         s._extra = {k: v for k, v in data.items()
@@ -145,6 +152,8 @@ class Settings:
         data.update(asdict(self))
         if not self.chosen_locale:
             del data["chosen_locale"]  # no choice: the system decides at every start
+        if self.client_version == CLIENT_VERSION:
+            del data["client_version"]  # no choice: the next change of it holds at once
         if self.activity_journal is None:
             del data["activity_journal"]  # not answered: the question is still open
         paths.write_private(

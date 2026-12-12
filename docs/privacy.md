@@ -336,7 +336,7 @@ you can read), each answer for its own time:
   the sign-in window is a web browser with its own.
 - openExpress uses the Garmin Express client headers so that the servers answer, but it does not
   hide that it is a different program. The `Garmin-Client-*` headers have the values of Garmin
-  Express 7.29.1.0 for Windows (name, version, platform and its version) and the language of the
+  Express 8.0.1.0 for Windows (name, version, platform and its version) and the language of the
   program.
 - These headers also carry a random session ID, made anew each time a device is opened in the
   window (also with Refresh) and for each command. There are two of them: one for Garmin's
