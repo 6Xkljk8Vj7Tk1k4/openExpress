@@ -32,6 +32,7 @@ from openexpress.errors import UserFacingError
 from openexpress.i18n import _, country_name, human_size
 from openexpress.progress import (
     Step,
+    Waiting,
     byte_steps,
     checking_text,
     copying_text,
@@ -51,6 +52,10 @@ WAIT_INSTALL, WAIT_REMOVE = "install", "remove"
 # does: one try and five more.
 UNLOCK_TRIES = 6
 UNLOCK_PAUSE_S = 5
+# The activation of a map that failed, whatever the error, is tried again after a pause, as
+# Garmin Express does: one try and three more.
+ACTIVATION_TRIES = 4
+ACTIVATION_PAUSE_S = 5
 
 
 class MapError(UserFacingError):
@@ -1118,7 +1123,7 @@ def _install(
     removing = plan.old  # Garmin's list may name old files the device does not have
 
     local = _download(m, session, progress, url_salt)
-    unlocks = _activation(m, activate, say_to(progress))
+    unlocks = _activation(m, activate, say_to(progress), sleep)
     files = write_order(m)
     say = say_to(progress)
     report = MapReport()
@@ -1185,12 +1190,32 @@ def _download(m: UniversalMap, session, progress, url_salt: str | None) -> dict[
     return local
 
 
-def _activation(m: UniversalMap, activate, say, strict: bool = False) -> list[tuple[str, str]]:
+def _activated(m: UniversalMap, activate, sleep: Callable[[float], None]) -> dict:
+    """The answer of the activation, asked ACTIVATION_TRIES times while the request fails
+    (refused, an error of the server, no network, an answer that cannot be read), with a pause
+    between; then the error of the last."""
+    attempt = 1
+    while True:
+        try:
+            return activate(m.identifier)
+        except ApiError as e:
+            log.warning("map install: the activation of %s %s failed (try %d of %d): %s%s", m.name,
+                        m.version, attempt, ACTIVATION_TRIES, type(e).__name__,
+                        f", HTTP {e.status}" if e.status else "", extra=applog.TOLD)
+            if attempt == ACTIVATION_TRIES:
+                raise
+        attempt += 1
+        sleep(ACTIVATION_PAUSE_S)
+
+
+def _activation(m: UniversalMap, activate, say, sleep: Callable[[float], None],
+                strict: bool = False) -> list[tuple[str, str]]:
     """The map activated on Garmin's server: its unlock files, (file name, data in base64).
     `strict` (the trial): an unlock file without its place on the device refuses the map,
     before the device changes."""
-    say(_("Activating the map on the Garmin server…"))
-    act = activate(m.identifier)
+    # Said once: the window's bar moves until the next step, however many tries it takes.
+    say(Waiting(_("Activating the map on the Garmin server…")))
+    act = _activated(m, activate, sleep)
     entries = act.get("unlocks") or []
     if strict and any(u.get("gma") and not u.get("filename") for u in entries):
         log.warning("map install: the activation of %s %s gave an unlock file without its "
@@ -1233,7 +1258,7 @@ def _install_hidden(m: UniversalMap, removing: list[str], storage: Storage, acti
              m.name, m.version, m.hidden_folder, len(m.files), applog.size(m.size),
              len(on_the_device(m, removing)))
     local = _download(m, session, progress, url_salt)
-    unlocks = _activation(m, activate, say_to(progress), strict=True)
+    unlocks = _activation(m, activate, say_to(progress), sleep, strict=True)
     files = [hidden_folders.FileToWrite(f.device_path, local[f.device_path], f.size, f.md5)
              for f in write_order(m)]
     try:

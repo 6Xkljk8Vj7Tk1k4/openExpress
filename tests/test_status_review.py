@@ -39,6 +39,7 @@ from fakes import (
     iterate,
     make_client,
     map_entry,
+    map_pauses,
     offered_map,
     offered_update,
     on_screen,
@@ -2382,18 +2383,40 @@ def test_the_list_of_maps_stands_still_at_refresh_and_check_again(review):
     assert server.asked == ["maps"]
 
 
-def test_a_map_whose_activation_failed_is_still_offered(review):
+def test_an_activation_is_tried_again_while_the_bar_waits(review, monkeypatch):
+    """Update clicked, the activation answered by HTTP 500 twice: the map is installed all the
+    same, and the bar moves meanwhile (a wait of the server's, progress.Waiting), said once."""
+    from openexpress.progress import Waiting
+
+    pauses = map_pauses(monkeypatch)
+    server = MapServer([_north_update()], activations=[500, 500, None]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, NORTH_OLD)
+    told, progress = [], r.win.progress
+    r.win.progress = lambda message: (told.append(message), progress(message))
+    _install_map(r, NORTH, "Update")
+    assert len(server.activated) == 3 and pauses == [5, 5]
+    assert r.win.get_visible_dialog() is None
+    for path, _part, data in NORTH_NEW:
+        assert (s.storage.root / path).read_bytes() == data
+    waits = [m for m in told if m == "Activating the map on the Garmin server…"]
+    assert len(waits) == 1 and isinstance(waits[0], Waiting)
+
+
+def test_a_map_whose_activation_failed_is_still_offered(review, monkeypatch):
     """Update clicked and the activation answered by HTTP 500: once the error is said, the map is
     still on the page with its update and its button, though the server's next answer would come
     from the catalog without it."""
     server = MapServer([_north_update()], [_north_old_catalog()], activations=[500]).holds(
         *NORTH_NEW)
+    pauses = map_pauses(monkeypatch)
     r = review("en", WIDE)
     _watch_with_maps(r, server, NORTH_OLD)
     first = _said(_maps_shown(r))
     _install_map(r, NORTH, "Update")
     _close_error(r, "Map Not Installed")
-    assert server.activated and _said(_maps_shown(r)) == first
+    assert len(server.activated) == 4 and pauses == [5, 5, 5]
+    assert _said(_maps_shown(r)) == first
     assert server.asked.count("maps") == 1
 
 

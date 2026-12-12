@@ -1898,7 +1898,8 @@ class MapServer(RecordingSession):
     """Garmin's map service and the server of its files, made up, as the HTTP session of
     GarminClient. `catalogs`: the maps of each answer to the map check in turn (the last one
     from then on); `activations`: what each activation answers in turn (the last one from then
-    on): an HTTP status, an exception, or None for the unlock file Garmin/UNLOCK.gma. The files
+    on): an HTTP status, the bytes of an answer, an exception, or None for the unlock file
+    Garmin/UNLOCK.gma. The files
     of every map of the catalogs are there to download. `asked`: what was asked, in order
     ("maps", "activate", "get NAME"); `sent_to`: the address of each request; `activated`: the
     body of each activation."""
@@ -1930,6 +1931,8 @@ class MapServer(RecordingSession):
             answer = in_turn(self.activations)
             if isinstance(answer, Exception):
                 raise answer
+            if isinstance(answer, bytes):
+                return response(body=answer)
             if answer is not None:
                 return response(answer, b"")
             return response(body={"unlocks": [{"filename": "Garmin/UNLOCK.gma",
@@ -1941,6 +1944,22 @@ class MapServer(RecordingSession):
             assert answer.content == self.files[name]  # read: now it is given in pieces too
             return answer
         return super().request(method, url, **kw)
+
+
+def map_pauses(monkeypatch, stopped_by: BaseException | None = None) -> list:
+    """The pauses of a map install between its tries, in seconds, as they come, none waited for;
+    `stopped_by`: raised in the first one (Ctrl+C)."""
+    from openexpress import maps
+
+    pauses, install = [], maps.install
+
+    def pause(seconds):
+        pauses.append(seconds)
+        if stopped_by is not None:
+            raise stopped_by
+
+    monkeypatch.setattr(maps, "install", lambda *a, **kw: install(*a, sleep=pause, **kw))
+    return pauses
 
 
 # A component in Garmin/RegionMaps: a device that names it has that folder for its own files.
