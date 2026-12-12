@@ -2403,6 +2403,24 @@ def test_an_activation_is_tried_again_while_the_bar_waits(review, monkeypatch):
     assert len(waits) == 1 and isinstance(waits[0], Waiting)
 
 
+def test_the_bar_says_the_download_the_activation_the_download_and_the_copy(review):
+    """Install clicked: the map is activated once its first file is here, before the others, so
+    an activation that fails is known before gigabytes are downloaded; the device comes last."""
+    from openexpress.progress import Step
+
+    server = MapServer([offered_map(NORTH, NORTH_NEW)]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    _watch_with_maps(r, server)
+    told, progress = [], r.win.progress
+    r.win.progress = lambda message: (told.append(
+        message.head if isinstance(message, Step) else str(message)), progress(message))
+    _install_map(r, NORTH, "Install")
+    assert [m for n, m in enumerate(told) if n == 0 or told[n - 1] != m] == [
+        "Downloading Made-up North", "Activating the map on the Garmin server…",
+        "Downloading Made-up North", "Copying Made-up North to the device"]
+    assert server.asked == ["maps", "get D9001020B.typ", "activate", "get D9001020A.img"]
+
+
 def test_a_map_whose_activation_failed_is_still_offered(review, monkeypatch):
     """Update clicked and the activation answered by HTTP 500: once the error is said, the map is
     still on the page with its update and its button, though the server's next answer would come
@@ -2416,6 +2434,7 @@ def test_a_map_whose_activation_failed_is_still_offered(review, monkeypatch):
     _install_map(r, NORTH, "Update")
     _close_error(r, "Map Not Installed")
     assert len(server.activated) == 4 and pauses == [5, 5, 5]
+    assert [a for a in server.asked if a.startswith("get ")] == ["get D9001020B.typ"]
     assert _said(_maps_shown(r)) == first
     assert server.asked.count("maps") == 1
 

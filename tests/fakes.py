@@ -1908,7 +1908,7 @@ class MapServer(RecordingSession):
         super().__init__()
         self.catalogs, self.activations = list(catalogs), list(activations)
         self.asked, self.sent_to, self.activated = [], [], []
-        self.files = {}  # what is there to download, by its name
+        self.files = {}  # what is there to download, by its name (an exception: it is raised)
         self.routes["unit-info/"] = response(body={"mapUpdateType": "Universal"})
         self.routes["device-software/v1/updates"] = response(body={"updates": []})
 
@@ -1940,6 +1940,8 @@ class MapServer(RecordingSession):
         if url.startswith("https://example.org/maps/"):
             name = url.split("?")[0].rsplit("/", 1)[-1]
             self.asked.append(f"get {name}")
+            if isinstance(self.files[name], Exception):
+                raise self.files[name]
             answer = response(body=self.files[name])
             assert answer.content == self.files[name]  # read: now it is given in pieces too
             return answer

@@ -2575,7 +2575,9 @@ def cmd_maps(args) -> int:
             print(f"  - {path}")
         print(cleanup[-1])
 
-    code = 0  # 1 when the dry run of the trial says the map would be refused
+    # 1 when the dry run of the trial says the map would be refused, or a map of `maps update` was
+    # not activated
+    code = 0
     for m in targets:
         if args.maps_cmd == "remove":
             if (why := mp.removal_refused(m)) is not None:
@@ -2673,15 +2675,24 @@ def cmd_maps(args) -> int:
         if not args.apply:
             print(_("Dry run: nothing was downloaded or written. Add --apply."))
             continue
-        with _progress() as progress:
-            rep = mp.install(
-                m, all_maps, st,
-                activate=lambda ident: client.activate_maps(dev.raw, [ident]),
-                session=client.http,
-                url_salt=_url_salt(),
-                progress=progress,
-                hidden_trial=trial,
-            )
+        try:
+            with _progress() as progress:
+                rep = mp.install(
+                    m, all_maps, st,
+                    activate=lambda ident: client.activate_maps(dev.raw, [ident]),
+                    session=client.http,
+                    url_salt=_url_salt(),
+                    progress=progress,
+                    hidden_trial=trial,
+                )
+        except mp.ActivationFailed as e:
+            if args.maps_cmd != "update":
+                raise
+            # Garmin's server refused this map: nothing of it was changed, the next one may go.
+            log.info("maps update: %s not activated, going on (%s)", m.name, e)
+            _error(_("Error: {error}").format(error=e))
+            code = 1
+            continue
         if rep.kept:
             print(ngettext("{count} file was on the device already and read back the same: not "
                            "written again.",

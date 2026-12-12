@@ -1,10 +1,10 @@
 """"Universal" maps (TopoActive, base maps, CourseView, Ski) for watches.
 
 As in Garmin Express: the server returns the maps assigned to the device, the client
-downloads the files, activates the map on the server (the response contains .gma unlock
-files) and writes everything to the watch (`write_order`). A file other maps use is never
-deleted. A map written or removed waits until the device is unplugged (`mark_waiting`): only
-then does the device take it in.
+downloads the first file of a map, activates the map on the server (the response contains .gma
+unlock files), downloads its other files and writes everything to the watch (`write_order`). A
+file other maps use is never deleted. A map written or removed waits until the device is unplugged
+(`mark_waiting`): only then does the device take it in.
 
 There is no license circumvention here: only what the server offers for this device is
 installed. A map Garmin does not offer in the country of the Garmin account (its
@@ -60,6 +60,11 @@ ACTIVATION_PAUSE_S = 5
 
 class MapError(UserFacingError):
     pass
+
+
+class ActivationFailed(MapError):
+    """Garmin's server did not activate the map: nothing on the device was changed, and what was
+    downloaded stays in the cache. Another map may still be installed."""
 
 
 @dataclass(frozen=True)
@@ -1122,8 +1127,7 @@ def _install(
     storage.require_space(plan.needed, SPACE_MARGIN, error=MapError)
     removing = plan.old  # Garmin's list may name old files the device does not have
 
-    local = _download(m, session, progress, url_salt)
-    unlocks = _activation(m, activate, say_to(progress), sleep)
+    local, unlocks = _download_and_activate(m, session, progress, url_salt, activate, sleep)
     files = write_order(m)
     say = say_to(progress)
     report = MapReport()
@@ -1170,10 +1174,17 @@ def _write_all(m, all_maps, storage, removing, files, local, unlocks, progress, 
         report.gmas.append(_short_md5(data))
 
 
-def _download(m: UniversalMap, session, progress, url_salt: str | None) -> dict[str, Path]:
+def _download_and_activate(m: UniversalMap, session, progress, url_salt: str | None, activate,
+                           sleep: Callable[[float], None], strict: bool = False,
+                           ) -> tuple[dict[str, Path], list[tuple[str, str]]]:
     """Every file of `m` downloaded and checked against its MD5 (download.fetch; one in the
-    cache already is not downloaded again), by its path on the device."""
+    cache already is not downloaded again), by its path on the device, and its unlock files
+    (_activation). The map is activated once its first file is here, as Garmin Express does: an
+    activation that fails is known before gigabytes are downloaded. Garmin Express then writes to
+    the device while it still downloads; here the device waits for every file, so that a
+    download that stops never leaves it without the map."""
     local: dict[str, Path] = {}
+    unlocks: list[tuple[str, str]] | None = None
     # The map as a whole, by its name: the files are the server's and the device's own.
     downloaded = byte_steps(progress, downloading_text(m.name))
     # One bar for all the files of the map.
@@ -1187,13 +1198,15 @@ def _download(m: UniversalMap, session, progress, url_salt: str | None) -> dict[
                                               progress=overall.file() if overall else None)
         if overall:
             overall.finished(f.size)
-    return local
+        if unlocks is None:
+            unlocks = _activation(m, activate, say_to(progress), sleep, strict)
+    return local, unlocks or []
 
 
 def _activated(m: UniversalMap, activate, sleep: Callable[[float], None]) -> dict:
     """The answer of the activation, asked ACTIVATION_TRIES times while the request fails
     (refused, an error of the server, no network, an answer that cannot be read), with a pause
-    between; then the error of the last."""
+    between; then ActivationFailed with the words of the last."""
     attempt = 1
     while True:
         try:
@@ -1203,7 +1216,7 @@ def _activated(m: UniversalMap, activate, sleep: Callable[[float], None]) -> dic
                         m.version, attempt, ACTIVATION_TRIES, type(e).__name__,
                         f", HTTP {e.status}" if e.status else "", extra=applog.TOLD)
             if attempt == ACTIVATION_TRIES:
-                raise
+                raise ActivationFailed(str(e)) from e
         attempt += 1
         sleep(ACTIVATION_PAUSE_S)
 
@@ -1257,8 +1270,8 @@ def _install_hidden(m: UniversalMap, removing: list[str], storage: Storage, acti
     log.info("map install: %s %s into %s (the trial): %d files (%s), %d old files to remove",
              m.name, m.version, m.hidden_folder, len(m.files), applog.size(m.size),
              len(on_the_device(m, removing)))
-    local = _download(m, session, progress, url_salt)
-    unlocks = _activation(m, activate, say_to(progress), sleep, strict=True)
+    local, unlocks = _download_and_activate(m, session, progress, url_salt, activate, sleep,
+                                            strict=True)
     files = [hidden_folders.FileToWrite(f.device_path, local[f.device_path], f.size, f.md5)
              for f in write_order(m)]
     try:

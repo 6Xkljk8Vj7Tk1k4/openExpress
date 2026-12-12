@@ -2271,7 +2271,9 @@ def test_without_the_trial_a_map_is_never_written_into_the_folder_the_device_hid
     assert fake.steps == [] and map_downloads == []
 
 
-def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigator, map_downloads):
+def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigator, map_downloads,
+                                                                         monkeypatch):
+    """Its first file, the activation, the other files; then the device."""
     fake = trial_navigator()
     storage = OverUsb(navigator, fake)
     found = _trial_maps(storage)
@@ -2284,8 +2286,13 @@ def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigato
         return real_handle(operation, params, data)
 
     fake._handle = noted
+    fetch = download.fetch
+    monkeypatch.setattr(download, "fetch", lambda urls, dest, *a, **kw: (
+        order.append(f"get {dest.name}"), fetch(urls, dest, *a, **kw))[1])
     report = _install_trial(storage, found, order)
-    assert order == ["activate", "device"] and sorted(map_downloads) == sorted(
+    first, *others = [f"get {hashlib.md5(data).hexdigest()}"
+                      for data in sorted(NEW_MAP.values(), key=len)]
+    assert order == [first, "activate", *others, "device"] and sorted(map_downloads) == sorted(
         hashlib.md5(d).hexdigest() for d in NEW_MAP.values())
     # One session to write: the old file of this map removed, the shared one kept.
     assert ("delete", ".System/Map/D0000001A.img") in fake.steps
