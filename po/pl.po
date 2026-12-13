@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 15:45+0100\n"
+"POT-Creation-Date: 2026-12-13 16:22+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -3189,7 +3189,9 @@ msgstr[2] "Dostępnych jest jeszcze {count} map (openexpress maps --all)."
 #, python-brace-format
 msgid ""
 "Old map files no map on the device uses: {size} (openexpress maps cleanup)"
-msgstr "Stare pliki map, których nie używa żadna mapa na urządzeniu: {size} (openexpress maps cleanup)"
+msgstr ""
+"Stare pliki map, których nie używa żadna mapa na urządzeniu: {size} "
+"(openexpress maps cleanup)"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -4993,7 +4995,9 @@ msgstr "usuń mapę z urządzenia"
 #: openexpress/cli.py
 #, python-brace-format
 msgid "remove old map files that Garmin lists and no map on the device uses"
-msgstr "usuwa stare pliki map, które podaje Garmin i których nie używa żadna mapa na urządzeniu"
+msgstr ""
+"usuwa stare pliki map, które podaje Garmin i których nie używa żadna mapa na "
+"urządzeniu"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -8836,6 +8840,7 @@ msgstr "Zaakceptuj i zainstaluj"
 msgid "Removing…"
 msgstr "Usuwanie…"
 
+#. TRANSLATORS: title of an error: removing the old map files failed
 #: openexpress/gui/maps_page.py
 #, python-brace-format
 msgid "Old Map Files Not Removed"
@@ -8859,7 +8864,9 @@ msgstr "Z urządzenia zostaną usunięte te pliki:"
 msgid ""
 "Garmin's server lists them as old, and no map on the device needs them. They "
 "cannot be downloaded again."
-msgstr "Serwer Garmina podaje je jako stare, a żadna mapa na urządzeniu ich nie potrzebuje. Nie da się ich pobrać ponownie."
+msgstr ""
+"Serwer Garmina podaje je jako stare, a żadna mapa na urządzeniu ich nie "
+"potrzebuje. Nie da się ich pobrać ponownie."
 
 #. TRANSLATORS: subtitle of the row "Music" and of the groups of the music page: the
 #. files and their total size

@@ -599,8 +599,8 @@ class MapsPage:
                     s.storage, s.device, self.maps_cache, files, progress=self.progress)),
                 lambda removed: (self.toast(self._removed_files(len(removed))),
                                  self.load_section("maps", force=True)),
-                # TRANSLATORS: title of an error: removing the old map files failed
                 read_again_after_failure(self, "maps"),
+                # TRANSLATORS: title of an error: removing the old map files failed
                 failed_title=_("Old Map Files Not Removed"))
 
         # TRANSLATORS: heading of the question before old map files are removed
