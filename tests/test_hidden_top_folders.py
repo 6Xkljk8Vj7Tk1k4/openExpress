@@ -2305,6 +2305,21 @@ def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigato
     assert report.removed == [".System/Map/D0000001A.img"] and report.kept == []
 
 
+def test_the_trial_leaves_the_file_shared_with_a_map_newer_on_the_device(navigator, map_downloads):
+    """The answer knows only the older version of the other map's file: the newer one stays."""
+    fake = trial_navigator()
+    storage = OverUsb(navigator, fake)
+    entries = [_trial_map(files={**NEW_MAP, SHARED: b"an older shared file"}),
+               {**_other_map(), "installationstate": 3}]
+    found = _trial_maps(storage, *entries)
+    report = _install_trial(storage, found)
+    assert fake.data_at(SHARED) == MAP_FILE and not [step for step in fake.steps if SHARED in step]
+    assert sorted(report.written) == sorted(NEW_MAP) == sorted(
+        path for path in NEW_MAP if fake.data_at(path) == NEW_MAP[path])
+    (m,) = [m for m in _trial_maps(storage, *entries) if m.name == TRIAL_NAME]
+    assert m.waiting == maps.WAIT_INSTALL
+
+
 def test_the_trial_logs_the_time_of_each_copy_and_check_apart(navigator, map_downloads, caplog):
     import logging
 

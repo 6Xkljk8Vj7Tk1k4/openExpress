@@ -2512,3 +2512,29 @@ def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tm
             said for said, _buttons in shown[_("On the Device")].values()]
         unplug(r)
     assert server.asked == ["maps"]
+
+
+@pytest.mark.parametrize("label", ["Install", "Update"])
+def test_a_map_installed_leaves_the_file_shared_with_a_map_newer_on_the_device(review, label):
+    """North in the version of Garmin's newer catalog, the older one answering; another map,
+    installed or updated on the page, has a file in common with it, which the answer knows only
+    in its older version: the newer one stays, and the other map waits for the unplugging."""
+    shared = ("Garmin/DA900000.sid", "006-DA900-00", b"shared " * 40)
+    newer = (*shared[:2], b"shared, newer " * 30)
+    africa = "TopoActive North Africa"
+    image = ("Garmin/D9014019A.img", "006-D9014-19", b"africa image " * 60)
+    older = ("Garmin/D9014018A.img", "006-D9014-18", b"africa " * 50)
+    update = label == "Update"
+    server = MapServer([
+        offered_map(NORTH, [*NORTH_OLD, shared], version=(2026, 11)),
+        offered_map(africa, [image, shared], state=int(update), version=(2026, 11),
+                    remove=[older[0], shared[0]] if update else [])]).holds(image, shared)
+    r = review("en", WIDE)
+    there = [*NORTH_NEW, newer]
+    s = _watch_with_maps(r, server, [*there, older] if update else there, listed=there)
+    _install_map(r, africa, label)
+    for path, _part, data in [*there, image]:
+        assert (s.storage.root / path).read_bytes() == data
+    assert not (s.storage.root / older[0]).exists()
+    assert _said(_maps_shown(r))["On the Device"][africa][0].endswith(
+        "will be loaded after the device is unplugged")

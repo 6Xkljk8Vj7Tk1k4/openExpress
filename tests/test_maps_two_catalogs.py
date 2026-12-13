@@ -1,8 +1,9 @@
 """Garmin's map service answers from an older and a newer catalog by turns: `openexpress maps`
 keeps the answer it got for an hour, whatever is asked meanwhile, so that its list stands still,
 as Garmin Express does; and a map on the device in the version of the newer catalog, which the
-older one does not know, is told by its part number in GarminDevice.xml. On a made-up watch in a folder, with a made-up map service
-(fakes.MapServer). Every map, part number and version is made up."""
+older one does not know, is told by its part number in GarminDevice.xml, and the files it shares
+with other maps stay. On a made-up watch in a folder, with a made-up map service
+(fakes.MapServer). Every file, part number and size is made up."""
 from datetime import timedelta
 
 import pytest
@@ -105,11 +106,12 @@ def _older_catalog(*files, south=False) -> list:
 @pytest.fixture
 def asked(monkeypatch, xdg, device_root):
     """asked(catalog, *command): `openexpress maps …` on the watch, the server answering
-    `catalog`; its exit code. asked.server: the server of the last one."""
+    `catalog` (`holds`: files to download besides those of the maps above); its exit code.
+    asked.server: the server of the last one."""
     from openexpress import connect, settings
 
-    def command(catalog, *more) -> int:
-        command.server = MapServer(catalog).holds(*OLD, TYPES, *SOUTH_FILES)
+    def command(catalog, *more, holds=()) -> int:
+        command.server = MapServer(catalog).holds(*OLD, TYPES, *SOUTH_FILES, *holds)
         monkeypatch.setattr(connect, "user_agent_session", lambda: command.server)
         settings.save_consumer(settings.Consumer("made-up-key", "made-up-secret", "madeupsalt"))
         answers.ANSWERS.clear()
@@ -175,3 +177,118 @@ def test_a_map_the_device_does_not_list_in_a_higher_version_is_still_offered(ask
     xml_with(device_root, listed_files(*SOUTH_FILES, *image))
     assert asked(_older_catalog(SHARED, south=True), "--all") == 0
     assert _line(capsys.readouterr().out, NORTH).endswith(" available")
+
+
+# --- another map installed while the older catalog answers -----------------------------------------
+
+EUROPE = ["TopoActive Western Europe", "TopoActive Central Europe", "TopoActive Eastern Europe"]
+AFRICA = "TopoActive North Africa"
+# The terrain file every one of them has: on the watch from the newer catalog, offered in the older.
+NEWER_SHARED = (SHARED[0], SHARED[1], b"shared, of the newer catalog " * 7)
+AFRICA_OLDER = ("Garmin/D9014018A.img", "006-D9014-18", b"africa " * 20)
+AFRICA_IMAGE = ("Garmin/D9014019A.img", "006-D9014-19", b"africa image " * 30)
+
+
+def _image(n: int, end: int) -> tuple[str, str, bytes]:
+    return f"Garmin/D901{n}0{end}A.img", f"006-D901{n}-{end}", f"europe {n} {end} ".encode() * 25
+
+
+@pytest.fixture
+def europe_newer(asked, device_root, capsys):
+    """europe_newer(*command, on_the_watch, africa, state): `openexpress maps …` on a watch that
+    has the three maps of Europe in the newer catalog's version and the files `on_the_watch`, the
+    older catalog answering: the maps of Europe in its own version (`state`: 0, as it calls a map
+    whose files it does not know; 3, newer on the device) and `africa`, what it says of North
+    Africa. What the command said."""
+    _put(device_root, *(_image(n, 20) for n in (1, 2, 3)), NEWER_SHARED)
+    xml_with(device_root, listed_files(*(_image(n, 20) for n in (1, 2, 3)), NEWER_SHARED))
+
+    def command(*more, on_the_watch=(), africa=None, state=0) -> str:
+        _put(device_root, *on_the_watch)
+        catalog = [offered_map(name, [_image(n, 19), SHARED], state=state, version=(2026, 11))
+                   for n, name in enumerate(EUROPE, 1)]
+        catalog.append(offered_map(AFRICA, [AFRICA_IMAGE, SHARED], version=(2026, 11),
+                                   **(africa or {})))
+        catalog[-1]["isReinstall"] = AFRICA_IMAGE in on_the_watch
+        capsys.readouterr()
+        assert asked(catalog, *more, holds=[AFRICA_IMAGE]) == 0
+        return capsys.readouterr().out
+
+    command.garmin = device_root / "GARMIN"
+    return command
+
+
+def _africa_there_and_the_newer_file_kept(garmin) -> None:
+    assert (garmin / "DA900000.sid").read_bytes() == NEWER_SHARED[2]
+    assert (garmin / "D9014019A.img").read_bytes() == AFRICA_IMAGE[2]
+    for n in (1, 2, 3):
+        assert (garmin / f"D901{n}020A.img").read_bytes() == _image(n, 20)[2]
+
+
+@pytest.mark.parametrize("state", [0, 3], ids=["not-known-to-it", "newer-as-it-says"])
+def test_an_install_leaves_the_file_shared_with_a_map_newer_on_the_device(europe_newer, asked,
+                                                                          state):
+    """The answer knows only the older version of the file they share: not written over the newer
+    one, not downloaded, not in the plan. North Africa then waits for the unplugging as any map
+    written, though one of its files is of another size than the answer says."""
+    plan = europe_newer("install", AFRICA, state=state)
+    out = europe_newer("install", AFRICA, "--apply", state=state)
+    _africa_there_and_the_newer_file_kept(europe_newer.garmin)
+    assert asked.server.asked == ["get D9014019A.img", "activate"]
+    for said in (plan, out):
+        assert "  + Garmin/D9014019A.img" in said and "DA900000.sid" not in said
+        assert f"Installing map {AFRICA} 2026.11: 1 file, download" in said
+    assert "Wrote 1 map file." in out
+    assert _line(europe_newer(state=state), AFRICA).endswith(
+        "will be loaded after the device is unplugged")
+
+
+@pytest.mark.parametrize("command", [("update",), ("install", AFRICA)], ids=["update", "install"])
+def test_an_update_leaves_the_file_shared_with_a_map_newer_on_the_device(europe_newer, command):
+    """North Africa on the watch in a version older than the older catalog's, which names the
+    shared file among the old ones to remove too."""
+    africa = {"state": 1, "remove": [AFRICA_OLDER[0], SHARED[0]]}
+    out = europe_newer(*command, "--apply", on_the_watch=[AFRICA_OLDER], africa=africa)
+    _africa_there_and_the_newer_file_kept(europe_newer.garmin)
+    assert not (europe_newer.garmin / "D9014018A.img").exists()
+    assert "DA900000.sid" not in out and "Wrote 1 map file." in out
+    assert _line(europe_newer(africa=africa), AFRICA).endswith(
+        "will be loaded after the device is unplugged")
+
+
+def test_a_removal_leaves_the_file_shared_with_a_map_newer_on_the_device(europe_newer):
+    out = europe_newer("remove", AFRICA, "--apply", on_the_watch=[AFRICA_IMAGE],
+                       africa={"state": 1, "remove": [AFRICA_IMAGE[0], SHARED[0]]})
+    assert (europe_newer.garmin / "DA900000.sid").read_bytes() == NEWER_SHARED[2]
+    assert not (europe_newer.garmin / "D9014019A.img").exists()
+    assert "DA900000.sid" not in out and "Removed 1 file." in out
+
+
+def test_a_shared_file_the_device_does_not_have_is_written(europe_newer):
+    """Left only where there is one to leave: without it the map would lack a file."""
+    (europe_newer.garmin / "DA900000.sid").unlink()
+    out = europe_newer("install", AFRICA, "--apply")
+    assert (europe_newer.garmin / "DA900000.sid").read_bytes() == SHARED[2]
+    assert "Wrote 2 map files." in out
+
+
+def test_a_shared_file_is_left_when_the_files_on_the_device_could_not_be_listed(
+        europe_newer, monkeypatch):
+    """Whether it is there is then not known: GarminDevice.xml lists the newer map, so it is left
+    rather than replaced by an older one."""
+    from openexpress import maps
+
+    top_folders = maps.hidden_folders.top_folders
+    mark_waiting = maps.mark_waiting
+
+    def not_listed(storage):
+        raise OSError("not listed")
+
+    def marked(*args, **kwargs):
+        monkeypatch.setattr(maps.hidden_folders, "top_folders", not_listed)
+        mark_waiting(*args, **kwargs)
+        monkeypatch.setattr(maps.hidden_folders, "top_folders", top_folders)
+
+    monkeypatch.setattr(maps, "mark_waiting", marked)
+    europe_newer("install", AFRICA, "--apply")
+    _africa_there_and_the_newer_file_kept(europe_newer.garmin)

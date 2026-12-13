@@ -2626,14 +2626,14 @@ def cmd_maps(args) -> int:
             msg = ngettext("Updating map {name} {version}: {count} file, download {size}, "
                            "space on the device {needed} ({free} free)",
                            "Updating map {name} {version}: {count} files, download {size}, "
-                           "space on the device {needed} ({free} free)", len(m.files))
+                           "space on the device {needed} ({free} free)", len(m.to_write))
         else:
             msg = ngettext("Installing map {name} {version}: {count} file, download {size}, "
                            "space on the device {needed} ({free} free)",
                            "Installing map {name} {version}: {count} files, download {size}, "
-                           "space on the device {needed} ({free} free)", len(m.files))
-        print(msg.format(name=m.name, version=m.version, count=len(m.files),
-                         size=human_size(m.size), needed=human_size(need),
+                           "space on the device {needed} ({free} free)", len(m.to_write))
+        print(msg.format(name=m.name, version=m.version, count=len(m.to_write),
+                         size=human_size(m.write_size), needed=human_size(need),
                          free=human_size(free)))
         for f in mp.write_order(m):
             print(f"  + {f.device_path}  {human_size(f.size)}")
@@ -2663,7 +2663,7 @@ def cmd_maps(args) -> int:
             print(_("Would be refused: {reason}").format(reason=reason))
             code = 1
         if not args.apply and trial and hidden:
-            largest = max(m.files, key=lambda f: f.size or 0, default=None)
+            largest = max(m.to_write, key=lambda f: f.size or 0, default=None)
             if largest is not None:
                 # TRANSLATORS: `openexpress maps install … --hidden-folder-trial`, a dry run:
                 # the largest file of the map and its size
