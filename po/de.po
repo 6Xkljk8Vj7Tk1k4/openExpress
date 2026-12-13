@@ -7,7 +7,7 @@ msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-13 16:22+0100\n"
-"PO-Revision-Date: 2026-12-13 10:54+0000\n"
+"PO-Revision-Date: 2026-12-13 20:09+0000\n"
 "Last-Translator: Tomasz Bojanowski "
 "<tbojanowski@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/openexpress/"
@@ -3088,10 +3088,9 @@ msgstr "{path} entfernt ({size})."
 
 #. TRANSLATORS: `openexpress maps cleanup` with nothing to do
 #: openexpress/cli.py
-#, fuzzy, python-brace-format
-#| msgid "Old files to remove: {count}"
+#, python-brace-format
 msgid "No old map files to remove."
-msgstr "Zu entfernende alte Dateien: {count}"
+msgstr "Keine alten Kartendateien zu entfernen."
 
 #: openexpress/cli.py openexpress/maps.py
 #, python-brace-format
@@ -3144,6 +3143,8 @@ msgstr[1] "{count} weitere Karten sind verfügbar (openexpress maps --all)."
 msgid ""
 "Old map files no map on the device uses: {size} (openexpress maps cleanup)"
 msgstr ""
+"Alte Kartendateien, die keine Karte auf dem Gerät verwendet: {size} "
+"(openexpress maps cleanup)"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -4915,10 +4916,11 @@ msgstr "die Karte vom Gerät entfernen"
 
 #. TRANSLATORS: help of `openexpress maps cleanup` and of its --apply
 #: openexpress/cli.py
-#, fuzzy, python-brace-format
-#| msgid "remove the files and playlists from the device"
+#, python-brace-format
 msgid "remove old map files that Garmin lists and no map on the device uses"
-msgstr "die Dateien und Playlists vom Gerät entfernen"
+msgstr ""
+"alte Kartendateien entfernen, die Garmin auflistet und keine Karte auf dem "
+"Gerät verwendet"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -8564,25 +8566,21 @@ msgstr "Karten belegen {size}"
 #. TRANSLATORS: title of a row of the Maps page: files of old map versions that stayed
 #. on the device and no map there uses any more
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Map Folder"
+#, python-brace-format
 msgid "Old Map Files"
-msgstr "Kartenordner"
+msgstr "Alte Kartendateien"
 
 #. TRANSLATORS: subtitle of the row "Old Map Files"; {size}: all of them together
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "{count} map on the device"
-#| msgid_plural "{count} maps on the device"
+#, python-brace-format
 msgid "{size}, not used by any map on the device"
-msgstr "{count} Karte auf dem Gerät"
+msgstr "{size}, von keiner Karte auf dem Gerät verwendet"
 
 #. TRANSLATORS: tooltip of the trash can of the row "Old Map Files"
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Removing old map files"
+#, python-brace-format
 msgid "Remove Old Map Files"
-msgstr "Alte Kartendateien werden entfernt"
+msgstr "Alte Kartendateien entfernen"
 
 #. TRANSLATORS: group title: maps that can be installed
 #: openexpress/gui/maps_page.py
@@ -8809,17 +8807,15 @@ msgstr "Wird entfernt…"
 
 #. TRANSLATORS: title of an error: removing the old map files failed
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Update File Not Removed"
+#, python-brace-format
 msgid "Old Map Files Not Removed"
-msgstr "Update-Datei nicht entfernt"
+msgstr "Alte Kartendateien nicht entfernt"
 
 #. TRANSLATORS: heading of the question before old map files are removed
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Removing old map files"
+#, python-brace-format
 msgid "Remove Old Map Files?"
-msgstr "Alte Kartendateien werden entfernt"
+msgstr "Alte Kartendateien entfernen?"
 
 #: openexpress/gui/maps_page.py
 #, python-brace-format
@@ -8834,6 +8830,8 @@ msgid ""
 "Garmin's server lists them as old, and no map on the device needs them. They "
 "cannot be downloaded again."
 msgstr ""
+"Der Server von Garmin führt sie als alt, und keine Karte auf dem Gerät "
+"benötigt sie. Sie können nicht erneut heruntergeladen werden."
 
 #. TRANSLATORS: subtitle of the row "Music" and of the groups of the music page: the
 #. files and their total size
@@ -13460,10 +13458,9 @@ msgstr ""
 #. TRANSLATORS: map status (the Maps page, `openexpress maps`): the map is on the device,
 #. but Garmin's server leaves it out of its list of maps at the moment
 #: openexpress/maps.py
-#, fuzzy, python-brace-format
-#| msgid "In Your Garmin Account"
+#, python-brace-format
 msgid "not on Garmin's current list"
-msgstr "In Ihrem Garmin-Konto"
+msgstr "derzeit nicht in der Liste von Garmin"
 
 #. TRANSLATORS: a step of a map install: files of an older version or of maps it
 #. replaces ("Removing old map files · 2 of 5")
@@ -13525,10 +13522,9 @@ msgstr ""
 #. TRANSLATORS: progress of a map install, from the second try on: Garmin's server refused
 #. to activate the map and is asked again ("try 2 of 4"); short, for a narrow window
 #: openexpress/maps.py
-#, fuzzy, python-brace-format
-#| msgid "Writing the unlock file again ({attempt} of {tries})"
+#, python-brace-format
 msgid "Activating the map… try {attempt} of {tries}"
-msgstr "Freischaltdatei wird erneut geschrieben ({attempt} von {tries})"
+msgstr "Karte wird aktiviert… Versuch {attempt} von {tries}"
 
 #: openexpress/maps.py
 #, python-brace-format
