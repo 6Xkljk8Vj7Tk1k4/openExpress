@@ -1868,6 +1868,19 @@ def map_entry(name, path, state=0, part=None, size=4, md5="0123456789ABCDEF01234
     }
 
 
+def img_header(title=b"Somewhere made-up map", key=0, size=512):
+    """The start of an .img file, put together here: no real map is kept in the tests."""
+    head = bytearray(size)
+    head[0x10:0x17] = b"DSKIMG\0"
+    head[0x41:0x48] = b"GARMIN\0"
+    first, rest = title[:20], title[20:50]
+    head[0x49:0x49 + 20] = first.ljust(20, b" ") if rest else first.ljust(20, b"\0")
+    head[0x65:0x65 + len(rest)] = rest
+    head[0x1FE:0x200] = b"\x55\xaa"
+    data = bytes(b ^ key for b in head)
+    return bytes([key]) + data[1:] if key else data
+
+
 def offered_map(name, files, state=0, version=(2026, 20), remove=()):
     """One map the map server offers, its keys as the server writes them: `files`: (path on the
     device, part number, bytes) of each, its image first; `state`: its installationState;
@@ -1899,13 +1912,16 @@ class MapServer(RecordingSession):
     GarminClient. `catalogs`: the maps of each answer to the map check in turn (the last one
     from then on); `activations`: what each activation answers in turn (the last one from then
     on): an HTTP status, the bytes of an answer, an exception, or None for the unlock file
-    Garmin/UNLOCK.gma. The files
+    Garmin/UNLOCK.gma; `old_files` (as offered_map takes files): those every answer lists to
+    remove apart from the maps. The files
     of every map of the catalogs are there to download. `asked`: what was asked, in order
     ("maps", "activate", "get NAME"); `sent_to`: the address of each request; `activated`: the
     body of each activation."""
 
-    def __init__(self, *catalogs, activations=(None,)):
+    def __init__(self, *catalogs, activations=(None,), old_files=()):
         super().__init__()
+        self.old_files = [{"fileName": path, "partNumber": part, "sizeInBytes": len(data)}
+                          for path, part, data in old_files]
         self.catalogs, self.activations = list(catalogs), list(activations)
         self.asked, self.sent_to, self.activated = [], [], []
         self.files = {}  # what is there to download, by its name (an exception: it is raised)
@@ -1924,7 +1940,8 @@ class MapServer(RecordingSession):
         self.sent_to.append(url)
         if "maps/universal/update" in url:
             self.asked.append("maps")
-            return response(body={"maps": in_turn(self.catalogs)})
+            return response(body={"maps": in_turn(self.catalogs),
+                                  "filesToRemove": self.old_files})
         if "maps/universal/activate" in url:
             self.asked.append("activate")
             self.activated.append(kw["json"])

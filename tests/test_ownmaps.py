@@ -4,26 +4,12 @@ import types
 
 import pytest
 import requests
-from fakes import RunNow, device_session, in_language, window_methods
+from fakes import RunNow, device_session, img_header, in_language, window_methods
 
 from openexpress import ownmaps
 from openexpress.cli import main
 from openexpress.device import storage
 from openexpress.device.storage import DeviceError, LocalStorage
-
-
-def img_header(title=b"Somewhere made-up map", key=0, size=512):
-    """The start of an .img file, put together here: no real map is kept in the tests."""
-    head = bytearray(size)
-    head[0x10:0x17] = b"DSKIMG\0"
-    head[0x41:0x48] = b"GARMIN\0"
-    first, rest = title[:20], title[20:50]
-    head[0x49:0x49 + 20] = first.ljust(20, b" ") if rest else first.ljust(20, b"\0")
-    head[0x65:0x65 + len(rest)] = rest
-    head[0x1FE:0x200] = b"\x55\xaa"
-    data = bytes(b ^ key for b in head)
-    return bytes([key]) + data[1:] if key else data
-
 
 # --- the name in the header ---------------------------------------------------------------------
 
@@ -1298,7 +1284,8 @@ def test_maps_page_loads_garmins_maps_and_own_maps_in_one_task(map_folder, xdg):
     win.session.device.raw, win.session.device.part_number = b"xml", "006-B0000-00"
     real = win.show_own_maps
 
-    def show_maps(result, own, space=None, map_update_type=None, no_maps=False):  # Garmin's maps page
+    def show_maps(result, own, space=None, map_update_type=None, no_maps=False,
+                  unlisted=(), old_files=()):  # Garmin's maps page
         drawn.append(("maps", result))
         drawn.append(("own", [m.filename for m in own.maps]))
         real(own)
@@ -1332,7 +1319,8 @@ def test_maps_page_shows_own_maps_whatever_service_serves_garmins_maps(map_folde
     win.session.device.raw, win.session.device.part_number = b"xml", "006-B0000-00"
     real = win.show_own_maps
 
-    def show_maps(result, own, space=None, map_update_type=None, no_maps=False):  # Garmin's maps page
+    def show_maps(result, own, space=None, map_update_type=None, no_maps=False,
+                  unlisted=(), old_files=()):  # Garmin's maps page
         drawn.append(("maps", result))
         drawn.append(("own", [m.filename for m in own.maps]))
         real(own)

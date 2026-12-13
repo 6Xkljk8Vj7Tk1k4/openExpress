@@ -8,10 +8,11 @@ never acted upon.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -89,6 +90,20 @@ def kind_of(status: int, skew: float = 0.0, signed: bool = True) -> str:
     return OK  # also 404 and the like: the server answered
 
 
+_again = threading.local()  # .on: the requests of this thread are tried again when they fail
+
+
+@contextlib.contextmanager
+def tried_again() -> Iterator[None]:
+    """For a request the program tries again by itself when it fails: what fails in here, in this
+    thread, is not noted (the last try is made outside). A good answer is."""
+    _again.on = True
+    try:
+        yield
+    finally:
+        _again.on = False
+
+
 class Status:
     """The last result of each service and the time of its last good answer. Thread-safe:
     requests run in worker threads; listeners are called in the thread of the request."""
@@ -103,7 +118,7 @@ class Status:
         self._changed: float | None = None  # when the computer's network last changed
 
     def note(self, service: str | None, result: Result) -> None:
-        if service not in SERVICES:
+        if service not in SERVICES or (result.kind != OK and getattr(_again, "on", False)):
             return
         with self._lock:
             self._last[service] = result

@@ -36,6 +36,7 @@ PLACES = {
     "free-update": ("en 360", ""),
     "login-needs-installer": (None, "360 *; 620 *; 1000 *"),
     "map-install": (None, "360 *; 620 *; 1000 *"),
+    "map-old-files": ("en 360", ""),
     "map-remove": ("en 360", ""),
     "music-copy": ("en 360", ""),
     "music-remove": ("en 360", ""),

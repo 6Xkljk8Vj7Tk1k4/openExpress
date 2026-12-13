@@ -291,7 +291,22 @@ Under the device's free space, **Maps use** is what the files of its maps take t
 maps use counted once; while a folder of them cannot be read, the size is left out. A map with an
 update names the version offered and what the update downloads. A map that is newer on the device
 than the version Garmin offers says so, and `openexpress maps install` does not replace it with the
-older one.
+older one. Removing it takes its files as the device lists them, and its unlock file; while the
+device does not list them all (for a moment after it is plugged in), it cannot be removed.
+
+Garmin's map service answers now and then from an older list, which may leave out a map the device
+has. Such a map stays on the page and in `openexpress maps`, with its name and size, as *not on
+Garmin's current list*, and nothing can be done with it until the service names it again.
+
+Files of older map versions may have stayed on the device though no map there uses them any more (a
+terrain file several maps once shared). When Garmin's server lists them to remove, the page shows
+them in the row **Old Map Files** with what they take. Its trash can removes them once you say yes
+to a question that names them; nothing removes them by itself, and they cannot be downloaded again.
+The row is there only while Garmin's answer knows every map on the device in its version there. On
+the command line, `openexpress maps cleanup` lists them and removes them with `--apply`.
+
+Garmin's server sometimes refuses to activate a map at first: it is asked up to four times, and the
+line at the bottom of the window says which try it is.
 
 When the maps listed come from an answer of Garmin's more than two minutes old, a line under
 **On the Device** says when it came (*Checked 12 min ago*), and the row **Maps** of the device page

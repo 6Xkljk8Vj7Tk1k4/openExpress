@@ -988,3 +988,35 @@ def test_not_checked_yet_in_polish(polish, network_state):
     assert (win.net_label.get_label(), win.net_none.get_label()) == (
         "Stan nieznany", "W\u00a0tym oknie jeszcze nie sprawdzano")
 
+
+# --- a request that is tried again ----------------------------------------------------------------
+
+
+def test_what_fails_and_is_tried_again_is_not_noted_the_answer_is():
+    s = netstatus.Status()
+    with netstatus.tried_again():
+        s.note_answer(netstatus.OMT, OMT_URL, 500)
+        s.note_failure(netstatus.OMT, OMT_URL)
+        assert state_now(s) == netstatus.UNKNOWN
+        s.note_answer(netstatus.OMT, OMT_URL, 200)
+        assert state_now(s) == netstatus.ONLINE
+    s.note_answer(netstatus.OMT, OMT_URL, 500)
+    assert state_now(s) == netstatus.SERVER_PROBLEM
+
+
+def test_another_request_failing_meanwhile_is_noted_at_once():
+    """Only the requests of the thread that tries again are held back."""
+    s = netstatus.Status()
+    with netstatus.tried_again():
+        other = threading.Thread(target=s.note_answer, args=(netstatus.CONNECT, CONNECT_URL, 503))
+        other.start()
+        other.join()
+        assert state_now(s) == netstatus.SERVER_PROBLEM
+
+
+def test_an_error_of_the_program_ends_the_holding_back():
+    s = netstatus.Status()
+    with contextlib.suppress(KeyError), netstatus.tried_again():
+        raise KeyError
+    s.note_failure(netstatus.OMT, OMT_URL)
+    assert state_now(s) == netstatus.OFFLINE

@@ -126,13 +126,15 @@ class MapsPage:
                 # Garmin gives), or a device without maps; the maps of your own do not depend
                 # on it (Garmin's list: none, so their names alone are kept apart).
                 return (None, ownmaps.overview(s.device, s.storage, []), (None, None),
-                        e.map_update_type, [], isinstance(e, mp.DeviceHasNoMaps))
+                        e.map_update_type, [], isinstance(e, mp.DeviceHasNoMaps), [], [])
             mp.mark_waiting(s.storage, result[0], s.device)  # written or removed, not taken in yet
             # The space too: asked of the device here, never as the page is drawn; and the
             # old files Garmin's cleanup rules would take (only shown in the questions).
+            outside = mp.unlisted(s.storage, s.device, result[0])
             return (result, ownmaps.overview(s.device, s.storage, result[0]),
                     (s.storage.free_space(), s.storage.capacity()), None,
-                    mp.cleanup_plan(s.storage, s.device, result[0]), False)
+                    mp.cleanup_plan(s.storage, s.device, result[0]), False,
+                    outside, mp.leftovers(s.storage, result[0], outside))
 
         def failed(_e):
             # The "Maps" row waited for this answer (show_device): it says the check failed.
@@ -145,7 +147,8 @@ class MapsPage:
         def done(r):
             self.map_cleanup = r[4]  # for the questions before a map is installed or removed
             self.map_answer_at = came.get("at")
-            self.show_maps(r[0], r[1], space=r[2], map_update_type=r[3], no_maps=r[5])
+            self.show_maps(r[0], r[1], space=r[2], map_update_type=r[3], no_maps=r[5],
+                           unlisted=r[6], old_files=r[7])
             # A device without maps: the page of information show_maps drew, not the content
             # (show_loaded shows what this names).
             return "info" if r[5] else None
@@ -153,11 +156,14 @@ class MapsPage:
         self._load("maps", _("Checking Maps…"), work, done, on_error=failed)
 
     def show_maps(self, result, own=None, space=(None, None),
-                  map_update_type: str | None = None, no_maps: bool = False) -> None:
+                  map_update_type: str | None = None, no_maps: bool = False,
+                  unlisted=(), old_files=()) -> None:
         """`space`: the free space and the size of the device, read with the maps (none told:
         the page has no row of them); nothing is asked of the device here. Map updates not
         supported (`result` None): the map update type Garmin gives, if any, is named;
-        `no_maps`: the device has none (maps.DeviceHasNoMaps), nothing to check again."""
+        `no_maps`: the device has none (maps.DeviceHasNoMaps), nothing to check again.
+        `unlisted`: the maps on the device the answer does not name (maps.unlisted);
+        `old_files`: those no map there uses any more (maps.leftovers)."""
         from openexpress import maps as mp
 
         if self.session is None:
@@ -202,6 +208,8 @@ class MapsPage:
             # What their files take on the device, each file once; without a size when that of
             # a file is not known (a folder the device hides, not read), rather than one too small.
             used_by_maps = mp.used_on_device([m for m in installed if m.occupies])
+            if used_by_maps is not None:
+                used_by_maps += sum(u.size for u in unlisted)
             row = Adw.ActionRow(title=space_text(free, total))
             if used_by_maps is not None:
                 # TRANSLATORS: subtitle under the free space of the device on the Maps page
@@ -209,6 +217,17 @@ class MapsPage:
                 row.set_subtitle(_("Maps use {size}").format(size=human_size(used_by_maps)))
             row.add_suffix(Gtk.LevelBar(min_value=0, max_value=1, value=1 - free / total,
                                         valign=Gtk.Align.CENTER, width_request=120))
+            g.add(row)
+        if old_files:
+            # TRANSLATORS: title of a row of the Maps page: files of old map versions that stayed
+            # on the device and no map there uses any more
+            row = Adw.ActionRow(title=_("Old Map Files"))
+            # TRANSLATORS: subtitle of the row "Old Map Files"; {size}: all of them together
+            row.set_subtitle(_("{size}, not used by any map on the device").format(
+                size=human_size(sum(f.size for f in old_files))))
+            # TRANSLATORS: tooltip of the trash can of the row "Old Map Files"
+            row.add_suffix(self._trash(_("Remove Old Map Files"),
+                                       lambda: self.confirm_remove_old_files(old_files)))
             g.add(row)
         for m in installed:
             row = Adw.ActionRow(title=GLib.markup_escape_text(m.name),
@@ -247,10 +266,13 @@ class MapsPage:
                 row.add_suffix(self._button(_("Install"),
                                             lambda button, m=m: self.confirm_map(m, button),
                                             with_button=True))
-            if m.can_uninstall:
+            if m.removable:
                 row.add_suffix(self._trash(_("Remove {name}").format(name=m.name),
                                            lambda m=m: self.confirm_remove(m)))
             g.add(row)
+        for u in unlisted:  # nothing to do with it: what it is made of is not known
+            g.add(Adw.ActionRow(title=GLib.markup_escape_text(u.name),
+                                subtitle=caption(human_size(u.size), u.status)))
 
         if own is not None:
             self.show_own_maps(own)  # right under the installed maps, before those to download
@@ -563,6 +585,28 @@ class MapsPage:
                 # update
                 Answer("ok", _("Accept and Install"), install, look="suggested"))
 
+    def confirm_remove_old_files(self, files) -> None:
+        """The trash can of the row of old map files (maps.leftovers): asks, then removes those
+        that are still left behind by then."""
+        from openexpress import maps as mp
+
+        s = self.session
+
+        def remove():
+            self.run_task(
+                _("Removing…"),
+                writes_to_device(lambda: mp.remove_leftovers(
+                    s.storage, s.device, self.maps_cache, files, progress=self.progress)),
+                lambda removed: (self.toast(self._removed_files(len(removed))),
+                                 self.load_section("maps", force=True)),
+                read_again_after_failure(self, "maps"),
+                # TRANSLATORS: title of an error: removing the old map files failed
+                failed_title=_("Old Map Files Not Removed"))
+
+        # TRANSLATORS: heading of the question before old map files are removed
+        confirm(self, "map-old-files", _("Remove Old Map Files?"), _old_files_body(files),
+                Answer("ok", _("Remove"), remove, look="destructive"))
+
     def confirm_remove(self, m) -> None:
         from openexpress import maps as mp
 
@@ -581,6 +625,17 @@ class MapsPage:
                 _("These files will be removed from the device:") + "\n" + "\n".join(files)
                 + _cleanup_paragraph(self),
                 Answer("ok", _("Remove"), remove, look="destructive"))
+
+
+def _old_files_body(files) -> str:
+    """What the question before `files` (maps.leftovers) are removed says: each with its size."""
+    return "\n".join([
+        _("These files will be removed from the device:"),
+        *(f"{f.path} ({human_size(f.size)})" for f in files), "",
+        # TRANSLATORS: the question before old map files are removed, under their names: "them" and
+        # "they" are those files
+        _("Garmin's server lists them as old, and no map on the device needs them. They cannot be "
+          "downloaded again.")])
 
 
 def _cleanup_paragraph(win) -> str:

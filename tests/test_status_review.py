@@ -23,12 +23,14 @@ import contextlib
 import io
 import json
 import os
+import re
 import time
 import types
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+import requests
 from conftest import DEVICE_XML
 from fakes import (
     REGION_COMPONENT,
@@ -36,6 +38,7 @@ from fakes import (
     descendants,
     drawn_node,
     gtk_complaints,
+    img_header,
     iterate,
     listed_files,
     make_client,
@@ -2408,6 +2411,89 @@ def test_an_activation_is_tried_again_while_the_bar_waits(review, monkeypatch):
     assert len(waits) == 1 and isinstance(waits[0], Waiting)
 
 
+def test_the_update_of_the_last_map_takes_the_old_file_the_maps_shared(review):
+    """Three maps with an update, their old versions sharing a file the new ones do not have:
+    Update clicked on one after the other, the page read again after each. The file stays until
+    the last; the question before that one counts it among the old files to remove."""
+    terrain = ("Garmin/D9005011A.img", "006-D9005-11", b"terrain of three maps " * 50)
+    old = {f"Made-up Region {n}": (f"Garmin/D901{n}019A.img", f"006-D901{n}-19",
+                                   f"old region {n} ".encode() * 60) for n in (1, 2, 3)}
+    new = {name: (path.replace("019A", "020A"), part.replace("-19", "-20"), b"new " + data)
+           for name, (path, part, data) in old.items()}
+    server = MapServer([offered_map(name, [new[name]], state=1, remove=[old[name][0], terrain[0]])
+                        for name in old]).holds(*new.values())
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, [*old.values(), terrain])
+    counted = []
+    for name in old:
+        _install_map(r, name, "Update")
+        counted.append((re.search(r"Old files to remove: (\d+)", r.asked[-1].get_body())[1],
+                        (s.storage.root / terrain[0]).exists()))
+    assert counted == [("1", True), ("1", True), ("2", False)]
+    for path, _part, data in new.values():
+        assert (s.storage.root / path).read_bytes() == data
+
+
+def _states_of_the_servers(win) -> list[str]:
+    """Each state of Garmin's servers from now on, as the dot of `win` would show it."""
+    from openexpress import netstatus
+
+    states = []
+
+    def noted():
+        states.append(netstatus.state_of(*netstatus.STATUS.counted()))
+
+    netstatus.STATUS.add_listener(noted)
+    win.connect("destroy", lambda _w: netstatus.STATUS.remove_listener(noted))
+    return states
+
+
+def test_garmins_servers_are_fine_while_an_activation_is_tried_again(review, monkeypatch):
+    """Update clicked, the activation refused twice: the state of Garmin's servers never turns
+    red, as the program is still trying; the bar says which try it is from the second on."""
+    from openexpress import netstatus
+
+    map_pauses(monkeypatch)
+    server = MapServer([_north_update()], activations=[500, 500, None]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    _watch_with_maps(r, server, NORTH_OLD)
+    states = _states_of_the_servers(r.win)
+    told, progress = [], r.win.progress
+    r.win.progress = lambda message: (told.append(str(message)), progress(message))
+    _install_map(r, NORTH, "Update")
+    assert len(server.activated) == 3
+    assert states and set(states) == {netstatus.ONLINE}
+    assert [m for m in told if m.startswith("Activating the map")] == [
+        "Activating the map on the Garmin server…", "Activating the map… try 2 of 4",
+        "Activating the map… try 3 of 4"]
+    wait(lambda: r.win.net_label.get_label() == "Online", "the state of Garmin's servers")
+
+
+@pytest.mark.parametrize("answer, state, words", [
+    (500, "server-problem", "Garmin server problem"),
+    (requests.ConnectionError("made up"), "offline", "No connection")],
+    ids=["server-error", "no-network"])
+def test_garmins_servers_have_a_problem_once_the_last_try_of_an_activation_failed(
+        review, monkeypatch, answer, state, words):
+    map_pauses(monkeypatch)
+    server = MapServer([_north_update()], activations=[answer]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    _watch_with_maps(r, server, NORTH_OLD)
+    states = _states_of_the_servers(r.win)
+    tries, activate = [], server.request
+
+    def request(method, url, **kw):
+        if "activate" in url:
+            tries.append(list(states))  # the states before this try
+        return activate(method, url, **kw)
+
+    monkeypatch.setattr(server, "request", request)
+    _install_map(r, NORTH, "Update")
+    assert len(tries) == 4 and state not in tries[-1]
+    assert states[-1] == state and states.count(state) == 1
+    wait(lambda: r.win.net_label.get_label() == words, "the state of Garmin's servers")
+
+
 def test_the_bar_says_the_download_the_activation_the_download_and_the_copy(review):
     """Install clicked: the map is activated once its first file is here, before the others, so
     an activation that fails is known before gigabytes are downloaded; the device comes last."""
@@ -2487,8 +2573,8 @@ def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tm
                                                                       width):
     """The watch has North in the version of Garmin's newer catalog and the older one answers,
     which calls it not installed: it stays in On the Device as newer than the version Garmin
-    offers, without a button (no Install of the older version beside it, no Remove that knows only
-    the old names), it is not among the maps to download, and Maps use counts its files. The same
+    offers, with Remove alone (no Install of the older version beside it), it is not among the
+    maps to download, and Maps use counts its files. The same
     from the answer on disk, the window opened again. Pictures: shape "older-catalog" in the
     review."""
     from openexpress import answers
@@ -2508,13 +2594,150 @@ def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tm
         newer = _("newer than version {version} Garmin offers").format(version="2026.11")
         if language == "en":
             assert newer == "newer than version 2026.11 Garmin offers"
-        assert shown[_("On the Device")][NORTH] == (f"TopoActive\u00a0· {newer}", [])
+        assert shown[_("On the Device")][NORTH] == (
+            f"TopoActive\u00a0· {newer}", [_("Remove {name}").format(name=NORTH)])
         assert list(shown[_("Available")]) == ["Made-up East"]
         used = human_size(sum(len(data) for _path, _part, data in NORTH_NEW))
         assert _("Maps use {size}").format(size=used) in [
             said for said, _buttons in shown[_("On the Device")].values()]
         unplug(r)
     assert server.asked == ["maps"]
+
+
+def test_a_map_newer_than_the_older_catalog_knows_is_removed_on_the_page(review):
+    """Its trash can clicked: the question names the files that are on the watch, its unlock file
+    with them; after Remove they are gone and the map waits for the unplugging."""
+    unlock = ("Garmin/D9001020A.gma", "", b"unlock")
+    server = MapServer([offered_map(NORTH, NORTH_OLD, version=(2026, 11))])
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, [*NORTH_NEW, unlock], listed=NORTH_NEW)
+    (trash,) = _maps_shown(r)["On the Device"][NORTH][1]
+    before = r.win.maps_cache
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    body = r.asked[-1].get_body()
+    names = [path for path, _part, _data in (*NORTH_NEW, unlock)]
+    assert sorted(line for line in body.splitlines() if line.startswith("Garmin/")) == sorted(names)
+    _click_answer(r.asked[-1], "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+    assert not any((s.storage.root / path).exists() for path in names)
+    assert _said(_maps_shown(r))["On the Device"][NORTH][0].endswith(
+        "will be removed after the device is unplugged")
+
+
+def _left_behind(r) -> tuple[list, types.SimpleNamespace]:
+    """The watch with a map up to date and two old files no map uses, which Garmin's server lists
+    to remove; its Maps page open. The files and the session."""
+    old = [("Garmin/D9005011A.img", "006-D9005-11", b"terrain " * 9000),
+           ("Garmin/D9006019A.img", "006-D9006-19", b"addresses " * 9000)]
+    north = _north_old_catalog()
+    north["filesToRemove"] += [{"fileName": path} for path, _part, _data in old]
+    server = MapServer([north], old_files=old)
+    return old, _watch_with_maps(r, server, [*NORTH_OLD, *old])
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_the_old_map_files_are_removed_on_the_page_once_asked(review, language, width):
+    """Their row says what they take; its trash can asks, naming them; after Remove they are gone,
+    the space and Maps use are read anew and the row is no more. Pictures: shape "old-map-files"
+    in the review."""
+    from openexpress.i18n import _, human_size
+
+    r = review(language, width)
+    r.shape = "old-map-files"
+    old, s = _left_behind(r)
+    title, group = _("Old Map Files"), _("On the Device")
+    said, (trash,) = _maps_shown(r)[group][title]
+    assert said == _("{size}, not used by any map on the device").format(size=human_size(162_000))
+    assert trash.get_tooltip_text() == _("Remove Old Map Files")
+    shot(r, "row")
+    before = r.win.maps_cache
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    shot(r, "question")
+    dialog = r.asked[-1]
+    assert dialog.get_heading() == _("Remove Old Map Files?")
+    assert dialog.get_body() == "\n".join([
+        _("These files will be removed from the device:"),
+        *(f"{path} ({human_size(len(data))})" for path, _part, data in old), "",
+        _("Garmin's server lists them as old, and no map on the device needs them. They cannot be "
+          "downloaded again.")])
+    assert all((s.storage.root / path).exists() for path, _part, _data in old)
+    _click_answer(dialog, "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+    assert not any((s.storage.root / path).exists() for path, _part, _data in old)
+    rows = _said(_maps_shown(r))[group]
+    assert title not in rows and NORTH in rows
+    used = human_size(sum(len(data) for _path, _part, data in NORTH_OLD))
+    assert _("Maps use {size}").format(size=used) in [text for text, _buttons in rows.values()]
+
+
+def test_an_old_map_file_changed_since_the_question_stays(review):
+    """Checked again as it is removed: one of them is another file by then, and stays."""
+    r = review("en", WIDE)
+    old, s = _left_behind(r)
+    (trash,) = _maps_shown(r)["On the Device"]["Old Map Files"][1]
+    before = r.win.maps_cache
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    (s.storage.root / old[0][0]).write_bytes(b"another file")
+    _click_answer(r.asked[-1], "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+    assert [(s.storage.root / path).exists() for path, _part, _data in old] == [True, False]
+
+
+def test_old_map_files_that_cannot_be_removed_are_said(review, monkeypatch):
+    from openexpress.device.storage import DeviceError
+
+    r = review("en", WIDE)
+    old, s = _left_behind(r)
+    (trash,) = _maps_shown(r)["On the Device"]["Old Map Files"][1]
+
+    def refused(path):
+        raise DeviceError("made up")
+
+    monkeypatch.setattr(s.storage, "_delete", refused)
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    question = r.asked[-1]
+    _click_answer(question, "ok")
+    wait(lambda: r.win.get_visible_dialog() not in (None, question), "the error")
+    assert "made up" in _close_error(r, "Old Map Files Not Removed")
+    assert all((s.storage.root / path).exists() for path, _part, _data in old)
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_a_map_the_older_catalog_does_not_name_stays_on_the_page(review, language, width):
+    """The newer catalog answers, then the older one, which leaves out a map it does not know in
+    the version on the device: still in On the Device, named by the header of its image, without
+    a button, and Maps use is what it was. Pictures: shape "not-in-the-answer" in the review."""
+    from openexpress import answers
+    from openexpress.i18n import _, human_size
+
+    name = "Trails <b> & more"
+    image = ("Garmin/D9007017A.img", "006-D9007-17", img_header(name.encode(), size=90_000))
+    unlock = ("Garmin/D9007017A.gma", "", b"unlock" * 100)
+    trails = {**offered_map(name, [image], state=1, remove=[image[0], unlock[0]]),
+              "isReinstall": True}
+    server = MapServer([_north_old_catalog(), trails], [_north_old_catalog()])
+    used = []
+    for answer in ("newer", "older"):
+        answers.ANSWERS.clear()
+        r = review(language, width)
+        r.shape = "not-in-the-answer"
+        _watch_with_maps(r, server, [*NORTH_OLD, image, unlock], listed=[image])
+        rows = _said(_maps_shown(r))[_("On the Device")]
+        shot(r, answer)
+        used.append([said for said, _buttons in rows.values()
+                     if said.startswith(_("Maps use {size}").format(size=""))])
+        row = rows[name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")]
+        if answer == "older":
+            assert row == (f"{human_size(90_600)}\u00a0· " + _("not on Garmin's current list"), [])
+        unplug(r)
+    assert used[0] == used[1] and len(used[0]) == 1
+    assert server.asked == ["maps", "maps"]
 
 
 @pytest.mark.parametrize("label", ["Install", "Update"])

@@ -3370,6 +3370,62 @@ def test_the_wait_for_trueup_is_whole_in_the_narrowest_window(narrow_window, lan
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_old_map_files_and_a_map_not_in_the_answer_fit_the_narrowest_window(narrow_window,
+                                                                            language):
+    from openexpress import maps
+    from openexpress.gui.app import MainWindow
+
+    win = narrow_window(language, width=NARROWEST)
+    _fill(win, "maps")
+    title = "Made-up Trails of the Whole World 2026.20"
+    MainWindow.show_maps(
+        win, *_maps(), space=(10_748_362_752, 31_058_427_904),
+        unlisted=[maps.UnlistedMap(title, "Garmin/D9007017A.img", 219_920_936)],
+        old_files=[maps.OldFile("Garmin/D9005011A.img", 1_290_174_464),
+                   maps.OldFile("Garmin/D9006019A.img", 2_117_566_464)])
+    win.navigation.set_animate_transitions(False)
+    win.navigation.push(win.device_view)
+    win.select_section("maps")
+    _iterate(0.3)
+    rows = {row.get_title() for g in win.sections["maps"].groups for row in descendants(g)
+            if hasattr(row, "get_subtitle")}
+    assert title in rows and len(rows) > 3
+    _assert_fits(win.device_view, win)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_try_of_an_activation_is_whole_in_the_narrowest_window(narrow_window, language):
+    """The number of the try is at the end of the words, which the bar would cut first."""
+    from openexpress import maps
+    from openexpress.connect import ApiError
+
+    def refused(_identifier):
+        raise ApiError("made up")
+
+    win = narrow_window(language)
+    _resize(win, NARROWEST, 800)
+    _fill(win, "device")
+    win.navigation.set_animate_transitions(False)
+    win.navigation.push(win.device_view)
+    win.split.set_show_content(True)
+    win.set_busy(True, "Maps", device=True)
+    said = []
+    (m,) = maps.parse_maps({"maps": [{"displayname": "Made-up", "installoptions": [{}]}]})
+    with pytest.raises(maps.ActivationFailed):
+        maps._activated(m, refused, said.append, lambda _s: None)
+    assert len(said) == 3
+    win._show_progress(said[-1])
+    label = win.progress_label
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and (win.get_width() > NARROWEST or not label.get_width()):
+        _iterate(0.01)
+    _iterate(0.1)
+    assert 0 < win.get_width() <= NARROWEST
+    assert label.get_text() == said[-1] and label.get_text().count("4") == 2
+    assert label.get_width() > 0 and not label.get_layout().is_ellipsized(), label.get_text()
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_the_banner_of_devices_that_stopped_responding_fits_the_narrowest_window(narrow_window,
                                                                                 language):
     """Two devices named, the longest words: the banner on the start page and on the device
