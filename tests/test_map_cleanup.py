@@ -7,9 +7,8 @@ import logging
 import types
 
 import pytest
-from fakes import device_session, in_language
+from fakes import device_session, img_header, in_language
 from fakes import window as stand_in
-from test_ownmaps import img_header
 from test_updates_maps import maps_response
 
 from openexpress import maps as mp

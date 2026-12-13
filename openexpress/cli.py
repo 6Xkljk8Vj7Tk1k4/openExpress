@@ -2529,6 +2529,8 @@ def cmd_maps(args) -> int:
                 print("    " + note)
             if m.hidden_folder is not None and not m.unseen:
                 print("    " + mp.read_only_text(m.hidden_folder))
+        for u in mp.unlisted(st, dev, all_maps):
+            print(f"  {u.name:48} {'':>9}  {human_size(u.size):>9}  {u.status}")
         if not args.all:
             n = len(offered) - len(on_device)
             print("\n" + ngettext("{count} more map is available (openexpress maps --all).",

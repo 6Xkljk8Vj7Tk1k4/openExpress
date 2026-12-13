@@ -1065,6 +1065,67 @@ def _top_not_seen(paths, tops: set[str] | None) -> str | None:
                      posixpath.dirname(p.replace("\\", "/")), tops)) is not None), None)
 
 
+@dataclass(frozen=True)
+class UnlistedMap:
+    """A map of Garmin's on the device that the server's answer does not name (unlisted): only
+    shown."""
+
+    name: str  # as the header of its image names it, else the name of the file
+    path: str
+    size: int  # its image and its unlock file
+
+    @property
+    def status(self) -> str:
+        # TRANSLATORS: map status (the Maps page, `openexpress maps`): the map is on the device,
+        # but Garmin's server leaves it out of its list of maps at the moment
+        return _("not on Garmin's current list")
+
+
+def unlisted(storage: Storage, device, maps: list[UniversalMap]) -> list[UnlistedMap]:
+    """The maps on the device that no map of the answer is: Garmin's older catalog leaves out a
+    map whose version there it does not know (Garmin Express then does not show it either). Known
+    by an image GarminDevice.xml lists, under a part number of none of the answer's maps in any
+    version, with an unlock file of its own beside it, which the base maps, the time zones and the
+    terrain or address files of a map do not have."""
+    from openexpress import ownmaps
+
+    known = {number[0] for m in maps for number in (
+        _numbered(m.identifier.get("mapimagepartnumber")),
+        *(_numbered(f.part_number) for f in m.files)) if number is not None}
+    named = {p.casefold() for m in maps for p in m.all_paths}
+    images: dict[str, set[str]] = {}  # folder -> names, in lower case
+    for base, files in _listed_files(device).items():
+        for _end, path in files:
+            if base not in known and path not in named and path.endswith(".img"):
+                images.setdefault(posixpath.dirname(path), set()).add(posixpath.basename(path))
+    found = []
+    try:
+        for folder, names in sorted(images.items()):
+            real = storage.resolve(folder, strict=True)
+            there = {} if real is None else {
+                e.name.casefold(): e for e in storage.listdir(real) if not e.is_dir}
+            for name in sorted(names & there.keys()):
+                unlock = there.get(posixpath.splitext(name)[0] + ".gma")
+                if unlock is None:
+                    continue
+                image = there[name]
+                path = f"{real}/{image.name}"
+                title = ownmaps.read_title(storage.read_start(path, ownmaps.HEADER_SIZE))
+                found.append(UnlistedMap(title or image.name, path,
+                                         (image.size or 0) + (unlock.size or 0)))
+    except DeviceNotResponding:
+        raise
+    except DeviceError as e:
+        log.info("maps: those Garmin's answer does not name could not be read (%s)",
+                 type(e).__name__)
+        return []
+    if found and not applog.unchanged("maps not in the answer", connection(storage),
+                                      [u.path for u in found]):
+        log.info("maps: on the device, Garmin's answer does not name it: %s",
+                 ", ".join(applog.map_file(u.path) for u in found))
+    return found
+
+
 def hidden_needed(maps: list[UniversalMap]) -> list[str]:
     """The folders of the files of the maps on the device that cannot be read because their
     folder of the top level is not seen (unseen, hidden_folder), each once: what openExpress's

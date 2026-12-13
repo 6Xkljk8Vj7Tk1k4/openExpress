@@ -8,7 +8,7 @@ import re
 from datetime import timedelta
 
 import pytest
-from fakes import MapServer, listed_files, offered_map, xml_with
+from fakes import MapServer, img_header, listed_files, offered_map, xml_with
 
 from openexpress import answers, applog
 from openexpress.cli import main
@@ -342,3 +342,79 @@ def test_the_log_names_a_file_left_for_a_map_newer_on_the_device(asked, device_r
         assert asked([*_older_catalog(TERRAIN), south], "install", SOUTH, "--apply") == 0
     assert _file_lines(caplog) == [
         "map install: left on the device, shared with a map newer there: d9005_011a.img"]
+
+
+# --- a map on the device the answer does not name at all ------------------------------------------
+
+TRAILS = "Made-up Trails"
+TRAILS_IMAGE = ("Garmin/D9007017A.img", "006-D9007-17", img_header(b"Made-up Trails 2026.20", size=7000))
+TRAILS_UNLOCK = ("Garmin/D9007017A.gma", "", b"unlock" * 100)
+NOT_LISTED = "not on Garmin's current list"
+
+
+def _newer_catalog_with_trails() -> list:
+    trails = offered_map(TRAILS, [TRAILS_IMAGE], state=1,
+                         remove=[TRAILS_IMAGE[0], TRAILS_UNLOCK[0]])
+    return [*_older_catalog(south=True), {**trails, "isReinstall": True}]
+
+
+def _rows(out: str) -> list[str]:
+    """The lines of `openexpress maps` that name a made-up map, their spaces put together."""
+    return [" ".join(line.split()) for line in out.splitlines() if line.startswith("  Made-up")]
+
+
+def test_a_map_the_older_catalog_does_not_name_stays_on_the_list(asked, device_root, capsys,
+                                                                 clock):
+    """Garmin's older catalog leaves out a map whose version on the device it does not know. It
+    has an unlock file of its own, as maps do: named as the header of its image names it."""
+    _put(device_root, *SOUTH_FILES, TRAILS_IMAGE, TRAILS_UNLOCK)
+    xml_with(device_root, listed_files(TRAILS_IMAGE))
+    assert asked(_newer_catalog_with_trails()) == 0
+    newer = _rows(capsys.readouterr().out)
+    assert [line for line in newer if TRAILS in line] == [f"{TRAILS} 2026.20 7.0 kB up to date"]
+    clock.current += timedelta(hours=2)  # the answer kept is too old: asked anew
+    assert asked(_older_catalog(south=True)) == 0
+    older = _rows(capsys.readouterr().out)
+    assert [line for line in older if TRAILS in line] == [f"{TRAILS} 2026.20 7.6 kB {NOT_LISTED}"]
+    assert len(older) == len(newer)
+
+
+def test_the_log_names_the_image_of_a_map_not_in_the_answer_once(asked, device_root, caplog):
+    _put(device_root, TRAILS_IMAGE, TRAILS_UNLOCK)
+    xml_with(device_root, listed_files(TRAILS_IMAGE))
+    with caplog.at_level("INFO", logger="openexpress.maps"):
+        assert asked(_older_catalog()) == 0
+    said = [applog.redact(m) for m in caplog.messages if "does not name" in m]
+    assert said == ["maps: on the device, Garmin's answer does not name it: D9007_017A.img"]
+
+
+@pytest.mark.parametrize("files, listed", [
+    ([TRAILS_IMAGE], [TRAILS_IMAGE]),
+    ([TRAILS_IMAGE, TRAILS_UNLOCK], []),
+    ([TRAILS_UNLOCK], [TRAILS_IMAGE]),
+], ids=["no-unlock-file", "not-in-GarminDevice.xml", "no-image"])
+def test_a_file_that_may_be_no_map_is_not_listed(asked, device_root, capsys, files, listed):
+    """The time zones, a terrain or an address file have no unlock file of their own."""
+    _put(device_root, *files)
+    xml_with(device_root, listed_files(*listed))
+    assert asked(_older_catalog()) == 0
+    assert NOT_LISTED not in capsys.readouterr().out
+
+
+def test_a_map_whose_image_the_answer_names_is_never_listed_twice(asked, device_root, capsys):
+    """North in the version of the newer catalog, with its unlock file: one line, its own."""
+    _put(device_root, *NEW, ("Garmin/D9001020A.gma", "", b"unlock"))
+    xml_with(device_root, listed_files(*NEW))
+    assert asked(_older_catalog()) == 0
+    (line,) = _rows(capsys.readouterr().out)
+    assert line == f"{NORTH} {NEWER}"
+
+
+def test_a_map_not_in_the_answer_without_a_readable_name_is_called_by_its_file(asked, device_root,
+                                                                              capsys):
+    image = (*TRAILS_IMAGE[:2], b"not the header of a map " * 40)
+    _put(device_root, image, TRAILS_UNLOCK)
+    xml_with(device_root, listed_files(image))
+    assert asked(_older_catalog()) == 0
+    (line,) = [x for x in capsys.readouterr().out.splitlines() if NOT_LISTED in x]
+    assert line.split()[0] == "D9007017A.img"

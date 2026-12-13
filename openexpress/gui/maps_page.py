@@ -126,13 +126,14 @@ class MapsPage:
                 # Garmin gives), or a device without maps; the maps of your own do not depend
                 # on it (Garmin's list: none, so their names alone are kept apart).
                 return (None, ownmaps.overview(s.device, s.storage, []), (None, None),
-                        e.map_update_type, [], isinstance(e, mp.DeviceHasNoMaps))
+                        e.map_update_type, [], isinstance(e, mp.DeviceHasNoMaps), [])
             mp.mark_waiting(s.storage, result[0], s.device)  # written or removed, not taken in yet
             # The space too: asked of the device here, never as the page is drawn; and the
             # old files Garmin's cleanup rules would take (only shown in the questions).
             return (result, ownmaps.overview(s.device, s.storage, result[0]),
                     (s.storage.free_space(), s.storage.capacity()), None,
-                    mp.cleanup_plan(s.storage, s.device, result[0]), False)
+                    mp.cleanup_plan(s.storage, s.device, result[0]), False,
+                    mp.unlisted(s.storage, s.device, result[0]))
 
         def failed(_e):
             # The "Maps" row waited for this answer (show_device): it says the check failed.
@@ -145,7 +146,8 @@ class MapsPage:
         def done(r):
             self.map_cleanup = r[4]  # for the questions before a map is installed or removed
             self.map_answer_at = came.get("at")
-            self.show_maps(r[0], r[1], space=r[2], map_update_type=r[3], no_maps=r[5])
+            self.show_maps(r[0], r[1], space=r[2], map_update_type=r[3], no_maps=r[5],
+                           unlisted=r[6])
             # A device without maps: the page of information show_maps drew, not the content
             # (show_loaded shows what this names).
             return "info" if r[5] else None
@@ -153,11 +155,13 @@ class MapsPage:
         self._load("maps", _("Checking Maps…"), work, done, on_error=failed)
 
     def show_maps(self, result, own=None, space=(None, None),
-                  map_update_type: str | None = None, no_maps: bool = False) -> None:
+                  map_update_type: str | None = None, no_maps: bool = False,
+                  unlisted=()) -> None:
         """`space`: the free space and the size of the device, read with the maps (none told:
         the page has no row of them); nothing is asked of the device here. Map updates not
         supported (`result` None): the map update type Garmin gives, if any, is named;
-        `no_maps`: the device has none (maps.DeviceHasNoMaps), nothing to check again."""
+        `no_maps`: the device has none (maps.DeviceHasNoMaps), nothing to check again.
+        `unlisted`: the maps on the device the answer does not name (maps.unlisted)."""
         from openexpress import maps as mp
 
         if self.session is None:
@@ -202,6 +206,8 @@ class MapsPage:
             # What their files take on the device, each file once; without a size when that of
             # a file is not known (a folder the device hides, not read), rather than one too small.
             used_by_maps = mp.used_on_device([m for m in installed if m.occupies])
+            if used_by_maps is not None:
+                used_by_maps += sum(u.size for u in unlisted)
             row = Adw.ActionRow(title=space_text(free, total))
             if used_by_maps is not None:
                 # TRANSLATORS: subtitle under the free space of the device on the Maps page
@@ -251,6 +257,9 @@ class MapsPage:
                 row.add_suffix(self._trash(_("Remove {name}").format(name=m.name),
                                            lambda m=m: self.confirm_remove(m)))
             g.add(row)
+        for u in unlisted:  # nothing to do with it: what it is made of is not known
+            g.add(Adw.ActionRow(title=GLib.markup_escape_text(u.name),
+                                subtitle=caption(human_size(u.size), u.status)))
 
         if own is not None:
             self.show_own_maps(own)  # right under the installed maps, before those to download

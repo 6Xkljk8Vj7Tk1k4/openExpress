@@ -1868,6 +1868,19 @@ def map_entry(name, path, state=0, part=None, size=4, md5="0123456789ABCDEF01234
     }
 
 
+def img_header(title=b"Somewhere made-up map", key=0, size=512):
+    """The start of an .img file, put together here: no real map is kept in the tests."""
+    head = bytearray(size)
+    head[0x10:0x17] = b"DSKIMG\0"
+    head[0x41:0x48] = b"GARMIN\0"
+    first, rest = title[:20], title[20:50]
+    head[0x49:0x49 + 20] = first.ljust(20, b" ") if rest else first.ljust(20, b"\0")
+    head[0x65:0x65 + len(rest)] = rest
+    head[0x1FE:0x200] = b"\x55\xaa"
+    data = bytes(b ^ key for b in head)
+    return bytes([key]) + data[1:] if key else data
+
+
 def offered_map(name, files, state=0, version=(2026, 20), remove=()):
     """One map the map server offers, its keys as the server writes them: `files`: (path on the
     device, part number, bytes) of each, its image first; `state`: its installationState;

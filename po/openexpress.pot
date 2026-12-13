@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.17.6\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 11:56+0100\n"
+"POT-Creation-Date: 2026-12-13 15:41+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -12380,6 +12380,13 @@ msgstr ""
 msgid ""
 "Not enough space on this computer for the download of {name}: {needed} "
 "needed, {free} free."
+msgstr ""
+
+#. TRANSLATORS: map status (the Maps page, `openexpress maps`): the map is on the device,
+#. but Garmin's server leaves it out of its list of maps at the moment
+#: openexpress/maps.py
+#, python-brace-format
+msgid "not on Garmin's current list"
 msgstr ""
 
 #. TRANSLATORS: on the Maps page, under a map whose files go to a folder the device hides

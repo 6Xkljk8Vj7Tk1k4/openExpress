@@ -38,6 +38,7 @@ from fakes import (
     descendants,
     drawn_node,
     gtk_complaints,
+    img_header,
     iterate,
     listed_files,
     make_client,
@@ -2600,6 +2601,39 @@ def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tm
             said for said, _buttons in shown[_("On the Device")].values()]
         unplug(r)
     assert server.asked == ["maps"]
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_a_map_the_older_catalog_does_not_name_stays_on_the_page(review, language, width):
+    """The newer catalog answers, then the older one, which leaves out a map it does not know in
+    the version on the device: still in On the Device, named by the header of its image, without
+    a button, and Maps use is what it was. Pictures: shape "not-in-the-answer" in the review."""
+    from openexpress import answers
+    from openexpress.i18n import _, human_size
+
+    name = "Trails <b> & more"
+    image = ("Garmin/D9007017A.img", "006-D9007-17", img_header(name.encode(), size=90_000))
+    unlock = ("Garmin/D9007017A.gma", "", b"unlock" * 100)
+    trails = {**offered_map(name, [image], state=1, remove=[image[0], unlock[0]]),
+              "isReinstall": True}
+    server = MapServer([_north_old_catalog(), trails], [_north_old_catalog()])
+    used = []
+    for answer in ("newer", "older"):
+        answers.ANSWERS.clear()
+        r = review(language, width)
+        r.shape = "not-in-the-answer"
+        _watch_with_maps(r, server, [*NORTH_OLD, image, unlock], listed=[image])
+        rows = _said(_maps_shown(r))[_("On the Device")]
+        shot(r, answer)
+        used.append([said for said, _buttons in rows.values()
+                     if said.startswith(_("Maps use {size}").format(size=""))])
+        row = rows[name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")]
+        if answer == "older":
+            assert row == (f"{human_size(90_600)}\u00a0· " + _("not on Garmin's current list"), [])
+        unplug(r)
+    assert used[0] == used[1] and len(used[0]) == 1
+    assert server.asked == ["maps", "maps"]
 
 
 @pytest.mark.parametrize("label", ["Install", "Update"])
