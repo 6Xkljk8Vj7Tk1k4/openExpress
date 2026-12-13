@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.14.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 00:06+0100\n"
+"POT-Creation-Date: 2026-12-12 23:47+0100\n"
 "PO-Revision-Date: 2026-12-09 21:35+0000\n"
 "Last-Translator: Sagi Mihaly <einschwerd@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Hungarian <https://hosted.weblate.org/projects/openexpress/"
@@ -3867,6 +3867,11 @@ msgstr[1] ""
 #, python-brace-format
 msgid ""
 "A playlist with this name is already on the device and will be replaced."
+msgstr ""
+
+#: openexpress/cli.py openexpress/gui/music_page.py openexpress/music.py
+#, python-brace-format
+msgid "The playlist has no tracks that can be added."
 msgstr ""
 
 #: openexpress/cli.py
@@ -8241,11 +8246,6 @@ msgstr ""
 msgid "No Tracks to Add"
 msgstr ""
 
-#: openexpress/gui/music_page.py openexpress/music.py
-#, python-brace-format
-msgid "The playlist has no tracks that can be added."
-msgstr ""
-
 #: openexpress/gui/music_page.py
 #, python-brace-format
 msgid "Add the Playlist “{name}”?"
@@ -12213,6 +12213,17 @@ msgstr ""
 #: openexpress/last_sync.py
 #, python-brace-format
 msgid "Errors: {errors}"
+msgstr ""
+
+#. TRANSLATORS: error of a map install or update, in the window and on the command line. To
+#. activate a map: to ask Garmin's server for the file that unlocks it on this device;
+#. {error}: the name of the request and what went wrong, e.g. "Map activation: server
+#. error (HTTP 500)"; "what was downloaded": the files of the map on this computer
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Garmin's server did not activate the map ({error}). Nothing on the device "
+"was changed, and what was downloaded is kept. Try again later."
 msgstr ""
 
 #. TRANSLATORS: map status (`openexpress maps`): the device hides the folder of the
