@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 23:47+0100\n"
+"POT-Creation-Date: 2026-12-13 11:56+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -13512,6 +13512,13 @@ msgstr ""
 #, python-brace-format
 msgid "Removing old map files"
 msgstr "Usuwanie starych plików map"
+
+#. TRANSLATORS: progress of a map install, from the second try on: Garmin's server refused
+#. to activate the map and is asked again ("try 2 of 4"); short, for a narrow window
+#: openexpress/maps.py
+#, python-brace-format
+msgid "Activating the map… try {attempt} of {tries}"
+msgstr "Aktywacja mapy… próba {attempt} z {tries}"
 
 #: openexpress/maps.py
 #, python-brace-format

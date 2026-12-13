@@ -29,6 +29,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+import requests
 from conftest import DEVICE_XML
 from fakes import (
     REGION_COMPONENT,
@@ -2406,6 +2407,66 @@ def test_an_activation_is_tried_again_while_the_bar_waits(review, monkeypatch):
         assert (s.storage.root / path).read_bytes() == data
     waits = [m for m in told if m == "Activating the map on the Garmin server…"]
     assert len(waits) == 1 and isinstance(waits[0], Waiting)
+
+
+def _states_of_the_servers(win) -> list[str]:
+    """Each state of Garmin's servers from now on, as the dot of `win` would show it."""
+    from openexpress import netstatus
+
+    states = []
+
+    def noted():
+        states.append(netstatus.state_of(*netstatus.STATUS.counted()))
+
+    netstatus.STATUS.add_listener(noted)
+    win.connect("destroy", lambda _w: netstatus.STATUS.remove_listener(noted))
+    return states
+
+
+def test_garmins_servers_are_fine_while_an_activation_is_tried_again(review, monkeypatch):
+    """Update clicked, the activation refused twice: the state of Garmin's servers never turns
+    red, as the program is still trying; the bar says which try it is from the second on."""
+    from openexpress import netstatus
+
+    map_pauses(monkeypatch)
+    server = MapServer([_north_update()], activations=[500, 500, None]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    _watch_with_maps(r, server, NORTH_OLD)
+    states = _states_of_the_servers(r.win)
+    told, progress = [], r.win.progress
+    r.win.progress = lambda message: (told.append(str(message)), progress(message))
+    _install_map(r, NORTH, "Update")
+    assert len(server.activated) == 3
+    assert states and set(states) == {netstatus.ONLINE}
+    assert [m for m in told if m.startswith("Activating the map")] == [
+        "Activating the map on the Garmin server…", "Activating the map… try 2 of 4",
+        "Activating the map… try 3 of 4"]
+    wait(lambda: r.win.net_label.get_label() == "Online", "the state of Garmin's servers")
+
+
+@pytest.mark.parametrize("answer, state, words", [
+    (500, "server-problem", "Garmin server problem"),
+    (requests.ConnectionError("made up"), "offline", "No connection")],
+    ids=["server-error", "no-network"])
+def test_garmins_servers_have_a_problem_once_the_last_try_of_an_activation_failed(
+        review, monkeypatch, answer, state, words):
+    map_pauses(monkeypatch)
+    server = MapServer([_north_update()], activations=[answer]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    _watch_with_maps(r, server, NORTH_OLD)
+    states = _states_of_the_servers(r.win)
+    tries, activate = [], server.request
+
+    def request(method, url, **kw):
+        if "activate" in url:
+            tries.append(list(states))  # the states before this try
+        return activate(method, url, **kw)
+
+    monkeypatch.setattr(server, "request", request)
+    _install_map(r, NORTH, "Update")
+    assert len(tries) == 4 and state not in tries[-1]
+    assert states[-1] == state and states.count(state) == 1
+    wait(lambda: r.win.net_label.get_label() == words, "the state of Garmin's servers")
 
 
 def test_the_bar_says_the_download_the_activation_the_download_and_the_copy(review):

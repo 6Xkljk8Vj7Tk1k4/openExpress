@@ -14,6 +14,7 @@ installed. A map Garmin does not offer in the country of the Garmin account (its
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import logging
 import posixpath
@@ -25,7 +26,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
-from openexpress import answers, applog, awake, cache, download, hidden_folders, paths, updates
+from openexpress import (
+    answers,
+    applog,
+    awake,
+    cache,
+    download,
+    hidden_folders,
+    netstatus,
+    paths,
+    updates,
+)
 from openexpress.connect import ApiError, unexpected_answer_text
 from openexpress.device.storage import DeviceError, DeviceNotResponding, Storage, connection
 from openexpress.errors import UserFacingError
@@ -1315,14 +1326,17 @@ def _download_and_activate(m: UniversalMap, session, progress, url_salt: str | N
     return local, unlocks or []
 
 
-def _activated(m: UniversalMap, activate, sleep: Callable[[float], None]) -> dict:
+def _activated(m: UniversalMap, activate, say, sleep: Callable[[float], None]) -> dict:
     """The answer of the activation, asked ACTIVATION_TRIES times while the request fails
     (refused, an error of the server, no network, an answer that cannot be read), with a pause
-    between; then ActivationFailed with the words of the last."""
+    between; then ActivationFailed with the words of the last. Only the last try tells the state
+    of Garmin's servers that they fail (netstatus)."""
     attempt = 1
     while True:
         try:
-            return activate(m.identifier)
+            with (netstatus.tried_again() if attempt < ACTIVATION_TRIES
+                  else contextlib.nullcontext()):
+                return activate(m.identifier)
         except ApiError as e:
             log.warning("map install: the activation of %s %s failed (try %d of %d): %s%s", m.name,
                         m.version, attempt, ACTIVATION_TRIES, type(e).__name__,
@@ -1330,6 +1344,10 @@ def _activated(m: UniversalMap, activate, sleep: Callable[[float], None]) -> dic
             if attempt == ACTIVATION_TRIES:
                 raise ActivationFailed(e) from e
         attempt += 1
+        # TRANSLATORS: progress of a map install, from the second try on: Garmin's server refused
+        # to activate the map and is asked again ("try 2 of 4"); short, for a narrow window
+        say(Waiting(_("Activating the map… try {attempt} of {tries}").format(
+            attempt=attempt, tries=ACTIVATION_TRIES)))
         sleep(ACTIVATION_PAUSE_S)
 
 
@@ -1338,9 +1356,9 @@ def _activation(m: UniversalMap, activate, say, sleep: Callable[[float], None],
     """The map activated on Garmin's server: its unlock files, (file name, data in base64).
     `strict` (the trial): an unlock file without its place on the device refuses the map,
     before the device changes."""
-    # Said once: the window's bar moves until the next step, however many tries it takes.
+    # The window's bar moves until the next step, however many tries it takes (_activated).
     say(Waiting(_("Activating the map on the Garmin server…")))
-    act = _activated(m, activate, sleep)
+    act = _activated(m, activate, say, sleep)
     entries = act.get("unlocks") or []
     if strict and any(u.get("gma") and not u.get("filename") for u in entries):
         log.warning("map install: the activation of %s %s gave an unlock file without its "
