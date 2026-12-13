@@ -2584,7 +2584,7 @@ def cmd_maps(args) -> int:
         if args.maps_cmd == "remove":
             if (why := mp.removal_refused(m)) is not None:
                 raise mp.MapError(why)  # refused before anything is listed
-            if not m.can_uninstall:
+            if not m.removable:
                 # Refused before anything is listed: the files are not going to be removed.
                 raise mp.MapError(mp.cannot_remove_message(m))
             files = mp.removal_list(all_maps, m, rewriting=False)

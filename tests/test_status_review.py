@@ -2573,8 +2573,8 @@ def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tm
                                                                       width):
     """The watch has North in the version of Garmin's newer catalog and the older one answers,
     which calls it not installed: it stays in On the Device as newer than the version Garmin
-    offers, without a button (no Install of the older version beside it, no Remove that knows only
-    the old names), it is not among the maps to download, and Maps use counts its files. The same
+    offers, with Remove alone (no Install of the older version beside it), it is not among the
+    maps to download, and Maps use counts its files. The same
     from the answer on disk, the window opened again. Pictures: shape "older-catalog" in the
     review."""
     from openexpress import answers
@@ -2594,13 +2594,35 @@ def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tm
         newer = _("newer than version {version} Garmin offers").format(version="2026.11")
         if language == "en":
             assert newer == "newer than version 2026.11 Garmin offers"
-        assert shown[_("On the Device")][NORTH] == (f"TopoActive\u00a0· {newer}", [])
+        assert shown[_("On the Device")][NORTH] == (
+            f"TopoActive\u00a0· {newer}", [_("Remove {name}").format(name=NORTH)])
         assert list(shown[_("Available")]) == ["Made-up East"]
         used = human_size(sum(len(data) for _path, _part, data in NORTH_NEW))
         assert _("Maps use {size}").format(size=used) in [
             said for said, _buttons in shown[_("On the Device")].values()]
         unplug(r)
     assert server.asked == ["maps"]
+
+
+def test_a_map_newer_than_the_older_catalog_knows_is_removed_on_the_page(review):
+    """Its trash can clicked: the question names the files that are on the watch, its unlock file
+    with them; after Remove they are gone and the map waits for the unplugging."""
+    unlock = ("Garmin/D9001020A.gma", "", b"unlock")
+    server = MapServer([offered_map(NORTH, NORTH_OLD, version=(2026, 11))])
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, [*NORTH_NEW, unlock], listed=NORTH_NEW)
+    (trash,) = _maps_shown(r)["On the Device"][NORTH][1]
+    before = r.win.maps_cache
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    body = r.asked[-1].get_body()
+    names = [path for path, _part, _data in (*NORTH_NEW, unlock)]
+    assert sorted(line for line in body.splitlines() if line.startswith("Garmin/")) == sorted(names)
+    _click_answer(r.asked[-1], "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+    assert not any((s.storage.root / path).exists() for path in names)
+    assert _said(_maps_shown(r))["On the Device"][NORTH][0].endswith(
+        "will be removed after the device is unplugged")
 
 
 @pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],

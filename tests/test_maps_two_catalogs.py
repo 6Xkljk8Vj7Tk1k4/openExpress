@@ -140,10 +140,9 @@ def test_a_map_newer_than_the_older_catalog_knows_is_on_the_device(asked, device
     assert command or "0 more maps are available" in out
 
 
-def test_a_map_newer_than_the_older_catalog_knows_is_not_installed_or_removed(asked, device_root,
-                                                                              capsys):
-    """Installed, the older version would come beside the newer one; removed, only the files whose
-    names did not change would go. Refused in the words there are, nothing asked or written."""
+def test_a_map_newer_than_the_older_catalog_knows_is_not_installed(asked, device_root, capsys):
+    """The older version would come beside the newer one. Refused in the words there are, nothing
+    asked or written."""
     _put(device_root, *NEW, TYPES)
     xml_with(device_root, listed_files(*NEW, TYPES))
     before = {p.name: p.read_bytes() for p in (device_root / "GARMIN").iterdir() if p.is_file()}
@@ -151,8 +150,6 @@ def test_a_map_newer_than_the_older_catalog_knows_is_not_installed_or_removed(as
     said = capsys.readouterr().err
     assert ("Map “Made-up North” cannot be installed: the device has a newer version than version "
             "2026.11 Garmin offers.") in said
-    assert asked(_older_catalog(TYPES), "remove", NORTH, "--apply") == 1
-    assert "Map “Made-up North” cannot be removed" in capsys.readouterr().err
     assert set(asked.server.asked) <= {"maps"}
     assert {p.name: p.read_bytes() for p in (device_root / "GARMIN").iterdir()
             if p.is_file()} == before
@@ -418,3 +415,99 @@ def test_a_map_not_in_the_answer_without_a_readable_name_is_called_by_its_file(a
     assert asked(_older_catalog()) == 0
     (line,) = [x for x in capsys.readouterr().out.splitlines() if NOT_LISTED in x]
     assert line.split()[0] == "D9007017A.img"
+
+
+# --- a map newer than the older catalog knows, removed --------------------------------------------
+
+# North and East in the newer catalog's version: an image and names of their own, and the file
+# they share; the older catalog knows them under the same part numbers with lower ends.
+EAST = "Made-up East"
+
+
+def _own(n: int, end: int) -> list[tuple[str, str, bytes]]:
+    return [(f"Garmin/D900{n}0{end}A.img", f"006-D900{n}-{end}", f"image {n} {end} ".encode() * 30),
+            (f"Garmin/D905{n}0{end}A.sid", f"006-D905{n}-{end}", f"names {n} {end} ".encode() * 9)]
+
+
+def _unlock_of(n: int, end: int) -> tuple[str, str, bytes]:
+    return f"Garmin/D900{n}0{end}A.gma", "", b"unlock" * 9
+
+
+@pytest.fixture
+def two_newer(asked, device_root, capsys):
+    """two_newer(*command, names, listed, catalog): `openexpress maps …` on a watch with the maps
+    `names` in the newer catalog's version, of which GarminDevice.xml lists the files `listed`
+    (all, when not given), the older catalog answering (`more`: what it says of each): its exit
+    code and what it printed."""
+    numbers = {NORTH: 1, EAST: 4}
+    plain = (device_root / "GARMIN" / "GarminDevice.xml").read_text()
+
+    def files(*names) -> list:
+        return [f for name in names for f in _own(numbers[name], 20)] + [SHARED]
+
+    def command(*more, names=(NORTH, EAST), listed=None, says=None) -> tuple[int, str]:
+        (device_root / "GARMIN" / "GarminDevice.xml").write_text(plain)
+        xml_with(device_root, listed_files(*(files(*names) if listed is None else listed)))
+        catalog = [{**offered_map(name, [*_own(n, 19), SHARED], version=(2026, 11)), **(says or {})}
+                   for name, n in numbers.items()]
+        code = asked(catalog, *more)
+        said = capsys.readouterr()
+        return code, said.out + said.err
+
+    command.files = files
+    _put(device_root, *files(NORTH, EAST), _unlock_of(1, 20), _unlock_of(4, 20),
+         ("Garmin/D9001016A.gma", "", b"unlock of a version long gone"))
+    return command
+
+
+def _names(root) -> set[str]:
+    return {p.name for p in (root / "GARMIN").iterdir() if p.is_file()} - {"GarminDevice.xml"}
+
+
+def test_a_map_newer_than_the_older_catalog_knows_is_removed_whole(two_newer, device_root):
+    """Its files are those GarminDevice.xml lists under the part numbers of the map, and the unlock
+    file named like its image, which it does not list; the file another map has stays. Removed,
+    it waits for the unplugging, and is then one to install."""
+    before = _names(device_root)
+    own = {"D9001020A.img", "D9051020A.sid", "D9001020A.gma"}
+    code, plan = two_newer("remove", NORTH)
+    assert code == 0 and _names(device_root) == before
+    assert {line.split()[1] for line in plan.splitlines() if line.startswith("  - ")} == {
+        f"Garmin/{name}" for name in own}
+    code, out = two_newer("remove", NORTH, "--apply")
+    assert code == 0 and "Removed 3 files." in out
+    assert _names(device_root) == before - own
+    assert _line(two_newer()[1], NORTH).endswith("will be removed after the device is unplugged")
+    unplugged = two_newer("--all", listed=two_newer.files(EAST))[1]
+    assert _line(unplugged, NORTH).endswith("available")
+    assert _line(unplugged, EAST) == NEWER
+
+
+def test_the_last_map_with_the_shared_file_takes_it_too(two_newer, device_root):
+    for name in (EAST, NORTH):
+        assert two_newer("remove", name, "--apply", names=(NORTH,) if name == NORTH
+                         else (NORTH, EAST))[0] == 0
+    assert _names(device_root) == {"D9001016A.gma"}
+
+
+@pytest.mark.parametrize("why", ["a-file-not-in-GarminDevice.xml", "not-to-be-removed",
+                                 "files-not-listed"])
+def test_a_newer_map_whose_files_are_not_all_known_is_not_removed(two_newer, device_root,
+                                                                  monkeypatch, why):
+    """A watch leaves files out of its GarminDevice.xml for a while after it is plugged in: part
+    of the map would stay. Nor one Garmin's server says is not to be removed."""
+    from openexpress import maps
+
+    before, more = _names(device_root), {}
+    if why == "a-file-not-in-GarminDevice.xml":
+        more["listed"] = [f for f in two_newer.files(NORTH, EAST) if "D9051" not in f[0]]
+    elif why == "not-to-be-removed":
+        more["says"] = {"canUninstall": False}
+    else:
+        def not_listed(storage):
+            raise OSError("not listed")
+
+        monkeypatch.setattr(maps.hidden_folders, "top_folders", not_listed)
+    code, out = two_newer("remove", NORTH, "--apply", **more)
+    assert code == 1 and "Map “Made-up North” cannot be removed" in out
+    assert _names(device_root) == before

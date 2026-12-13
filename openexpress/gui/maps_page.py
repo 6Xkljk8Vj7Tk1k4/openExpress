@@ -253,7 +253,7 @@ class MapsPage:
                 row.add_suffix(self._button(_("Install"),
                                             lambda button, m=m: self.confirm_map(m, button),
                                             with_button=True))
-            if m.can_uninstall:
+            if m.removable:
                 row.add_suffix(self._trash(_("Remove {name}").format(name=m.name),
                                            lambda m=m: self.confirm_remove(m)))
             g.add(row)
