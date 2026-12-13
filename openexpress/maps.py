@@ -254,6 +254,20 @@ class UniversalMap:
         return [*(f.device_path for f in self.files), *self.files_to_remove]
 
     @property
+    def needs(self) -> frozenset[str]:
+        """The files the map uses in the version on the device, by their paths in lower case. Of
+        a map that is up to date, or written and waiting to be taken in: its files and its unlock
+        file. Garmin's server may name others among its files to remove (a terrain file its
+        version before shared with other maps): those it does not need. Of any other map all the
+        server names: what its version on the device uses is only known from that list."""
+        if self.waiting == WAIT_INSTALL or (
+                self.state == 1 and self.is_reinstall and self.waiting is None):
+            return frozenset([*(f.device_path.casefold() for f in self.files),
+                              *(p.casefold() for p in self.files_to_remove
+                                if p.casefold().endswith(".gma"))])
+        return frozenset(p.casefold() for p in self.all_paths)
+
+    @property
     def size(self) -> int:
         return sum(f.size for f in self.files)
 
@@ -872,8 +886,7 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
             continue
         # Removed: the server has the map, yet none of its own files (not used by other maps)
         # is on the device.
-        own = {p.casefold() for p in m.all_paths}
-        own -= protected_files(maps, m)
+        own = m.needs - protected_files(maps, m)
         if own and all(posixpath.dirname(p) in unseen for p in own):
             # No folder of its files is seen: that says nothing of the map.
             m.unseen = True
@@ -1141,13 +1154,14 @@ def waiting_message(m: UniversalMap) -> str:
 
 
 def protected_files(maps: list[UniversalMap], target: UniversalMap) -> set[str]:
-    """Files used by other installed maps (e.g. a shared terrain model), or by maps written
-    and waiting for the device to take them in."""
+    """Files other installed maps need (e.g. a shared terrain model), or maps written and
+    waiting for the device to take them in. Garmin Express keeps on its page of maps whatever
+    another map's list of files to remove names, so that a file none of them has any more stays
+    for good, and keeps nothing when it updates them from its list of updates."""
     keep: set[str] = set()
     for m in maps:
-        if m is target or not m.keeps_files:
-            continue
-        keep.update(p.casefold() for p in m.all_paths)
+        if m is not target and m.keeps_files:
+            keep |= m.needs
     return keep
 
 
@@ -1422,11 +1436,14 @@ def _install_hidden(m: UniversalMap, all_maps: list[UniversalMap], removing: lis
                      kept=done.kept)
 
 
-def install(*args, **kwargs) -> MapReport:
+def install(m: UniversalMap, *args, **kwargs) -> MapReport:
     """Install a map (see _install), holding the cache from the download to the copy to the
-    device: it is not cleared meanwhile."""
+    device: it is not cleared meanwhile. The map then waits for the device to take it in, which
+    the next map of the same list has to know (needs)."""
     with cache.using():
-        return _install(*args, **kwargs)
+        report = _install(m, *args, **kwargs)
+    m.waiting = WAIT_INSTALL
+    return report
 
 
 def _write_checked(storage: Storage, f: MapFile, local: Path, told, checked=None,
@@ -1504,11 +1521,10 @@ def _write_unlock(storage: Storage, path: str, data: bytes, progress, sleep) -> 
 
 
 def _users(maps: list[UniversalMap], target: UniversalMap, path: str) -> list[str]:
-    """Names of the other maps, installed or written and waiting to be taken in, that list
-    `path` among their files."""
+    """Names of the other maps, installed or written and waiting to be taken in, that need
+    `path`."""
     p = path.casefold()
-    return [m.name for m in maps if m is not target and m.keeps_files
-            and p in {x.casefold() for x in m.all_paths}]
+    return [m.name for m in maps if m is not target and m.keeps_files and p in m.needs]
 
 
 def _short_md5(data: bytes) -> str:

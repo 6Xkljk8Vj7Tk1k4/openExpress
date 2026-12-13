@@ -23,6 +23,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import time
 import types
 from datetime import datetime, timedelta
@@ -2407,6 +2408,29 @@ def test_an_activation_is_tried_again_while_the_bar_waits(review, monkeypatch):
         assert (s.storage.root / path).read_bytes() == data
     waits = [m for m in told if m == "Activating the map on the Garmin server…"]
     assert len(waits) == 1 and isinstance(waits[0], Waiting)
+
+
+def test_the_update_of_the_last_map_takes_the_old_file_the_maps_shared(review):
+    """Three maps with an update, their old versions sharing a file the new ones do not have:
+    Update clicked on one after the other, the page read again after each. The file stays until
+    the last; the question before that one counts it among the old files to remove."""
+    terrain = ("Garmin/D9005011A.img", "006-D9005-11", b"terrain of three maps " * 50)
+    old = {f"Made-up Region {n}": (f"Garmin/D901{n}019A.img", f"006-D901{n}-19",
+                                   f"old region {n} ".encode() * 60) for n in (1, 2, 3)}
+    new = {name: (path.replace("019A", "020A"), part.replace("-19", "-20"), b"new " + data)
+           for name, (path, part, data) in old.items()}
+    server = MapServer([offered_map(name, [new[name]], state=1, remove=[old[name][0], terrain[0]])
+                        for name in old]).holds(*new.values())
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, [*old.values(), terrain])
+    counted = []
+    for name in old:
+        _install_map(r, name, "Update")
+        counted.append((re.search(r"Old files to remove: (\d+)", r.asked[-1].get_body())[1],
+                        (s.storage.root / terrain[0]).exists()))
+    assert counted == [("1", True), ("1", True), ("2", False)]
+    for path, _part, data in new.values():
+        assert (s.storage.root / path).read_bytes() == data
 
 
 def _states_of_the_servers(win) -> list[str]:
