@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 23:47+0100\n"
+"POT-Creation-Date: 2026-12-13 16:22+0100\n"
 "PO-Revision-Date: 2026-12-10 18:37+0000\n"
 "Last-Translator: prajzner <prajzner@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/openexpress/"
@@ -3135,6 +3135,26 @@ msgstr "Volné místo v zařízení: {free} (odebráním se uvolní {size})"
 msgid "Removed {path} ({size})."
 msgstr "Odstraněno {path} ({size})."
 
+#. TRANSLATORS: `openexpress maps cleanup` with nothing to do
+#: openexpress/cli.py
+#, fuzzy, python-brace-format
+#| msgid "Old files to remove: {count}"
+msgid "No old map files to remove."
+msgstr "Staré soubory k odstranění: {count}"
+
+#: openexpress/cli.py openexpress/maps.py
+#, python-brace-format
+msgid "Old files Garmin asks to remove:"
+msgstr "Staré soubory, které Garmin požaduje odstranit:"
+
+#: openexpress/cli.py
+#, python-brace-format
+msgid "Removed {count} file."
+msgid_plural "Removed {count} files."
+msgstr[0] "Odstraněn {count} soubor."
+msgstr[1] "Odstraněny {count} soubory."
+msgstr[2] "Odstraněno {count} souborů."
+
 #: openexpress/cli.py
 #, python-brace-format
 msgid ""
@@ -3170,6 +3190,14 @@ msgid_plural "{count} more maps are available (openexpress maps --all)."
 msgstr[0] "K dispozici je ještě {count} mapa (openexpress maps --all)."
 msgstr[1] "K dispozici jsou ještě {count} mapy (openexpress maps --all)."
 msgstr[2] "K dispozici je ještě {count} map (openexpress maps --all)."
+
+#. TRANSLATORS: `openexpress maps`: files of old map versions that stayed on the device
+#. and no map there uses any more; {size}: all of them together; keep the command
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"Old map files no map on the device uses: {size} (openexpress maps cleanup)"
+msgstr ""
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -3208,14 +3236,6 @@ msgid_plural "Removing map {name}: {count} files"
 msgstr[0] "Odebírání mapy {name}: {count} soubor"
 msgstr[1] "Odebírání mapy {name}: {count} soubory"
 msgstr[2] "Odebírání mapy {name}: {count} souborů"
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid "Removed {count} file."
-msgid_plural "Removed {count} files."
-msgstr[0] "Odstraněn {count} soubor."
-msgstr[1] "Odstraněny {count} soubory."
-msgstr[2] "Odstraněno {count} souborů."
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -4973,6 +4993,13 @@ msgstr "odebrat vlastní mapu zkopírovanou příkazem „maps add“"
 #, python-brace-format
 msgid "remove the map from the device"
 msgstr "odebrat mapu ze zařízení"
+
+#. TRANSLATORS: help of `openexpress maps cleanup` and of its --apply
+#: openexpress/cli.py
+#, fuzzy, python-brace-format
+#| msgid "remove the files and playlists from the device"
+msgid "remove old map files that Garmin lists and no map on the device uses"
+msgstr "odebrat soubory a playlisty ze zařízení"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -8574,6 +8601,29 @@ msgstr "Pro toto zařízení nejsou k dispozici žádné mapy"
 msgid "Maps use {size}"
 msgstr "Mapy zabírají {size}"
 
+#. TRANSLATORS: title of a row of the Maps page: files of old map versions that stayed
+#. on the device and no map there uses any more
+#: openexpress/gui/maps_page.py
+#, fuzzy, python-brace-format
+#| msgid "Map Folder"
+msgid "Old Map Files"
+msgstr "Složka map"
+
+#. TRANSLATORS: subtitle of the row "Old Map Files"; {size}: all of them together
+#: openexpress/gui/maps_page.py
+#, fuzzy, python-brace-format
+#| msgid "{count} map on the device"
+#| msgid_plural "{count} maps on the device"
+msgid "{size}, not used by any map on the device"
+msgstr "{count} mapa v zařízení"
+
+#. TRANSLATORS: tooltip of the trash can of the row "Old Map Files"
+#: openexpress/gui/maps_page.py
+#, fuzzy, python-brace-format
+#| msgid "Removing old map files"
+msgid "Remove Old Map Files"
+msgstr "Odstraňování starých mapových souborů"
+
 #. TRANSLATORS: group title: maps that can be installed
 #: openexpress/gui/maps_page.py
 #, python-brace-format
@@ -8791,10 +8841,38 @@ msgstr "Mapa {name} byla zkopírována. Odpojte zařízení, aby se mapa načetl
 msgid "Accept and Install"
 msgstr "Přijmout a nainstalovat"
 
+#: openexpress/gui/maps_page.py openexpress/gui/music_page.py
+#, python-brace-format
+msgid "Removing…"
+msgstr "Odebírání…"
+
+#. TRANSLATORS: title of an error: removing the old map files failed
+#: openexpress/gui/maps_page.py
+#, fuzzy, python-brace-format
+#| msgid "Update File Not Removed"
+msgid "Old Map Files Not Removed"
+msgstr "Soubor aktualizace se nepodařilo odstranit"
+
+#. TRANSLATORS: heading of the question before old map files are removed
+#: openexpress/gui/maps_page.py
+#, fuzzy, python-brace-format
+#| msgid "Removing old map files"
+msgid "Remove Old Map Files?"
+msgstr "Odstraňování starých mapových souborů"
+
 #: openexpress/gui/maps_page.py
 #, python-brace-format
 msgid "These files will be removed from the device:"
 msgstr "Tyto soubory budou ze zařízení odstraněny:"
+
+#. TRANSLATORS: the question before old map files are removed, under their names: "them" and
+#. "they" are those files
+#: openexpress/gui/maps_page.py
+#, python-brace-format
+msgid ""
+"Garmin's server lists them as old, and no map on the device needs them. They "
+"cannot be downloaded again."
+msgstr ""
 
 #. TRANSLATORS: subtitle of the row "Music" and of the groups of the music page: the
 #. files and their total size
@@ -9009,11 +9087,6 @@ msgid "{path} will be removed from the device; its music stays."
 msgstr ""
 "Playlist {path} bude ze zařízení odstraněn, ale hudební soubory zůstanou "
 "zachovány."
-
-#: openexpress/gui/music_page.py
-#, python-brace-format
-msgid "Removing…"
-msgstr "Odebírání…"
 
 #. TRANSLATORS: heading of the error when music, a podcast, an audiobook
 #. or a playlist could not be removed from the device
@@ -13345,11 +13418,6 @@ msgstr "Garmin tuto mapu v dané zemi nenabízí: {country}"
 
 #: openexpress/maps.py
 #, python-brace-format
-msgid "Old files Garmin asks to remove:"
-msgstr "Staré soubory, které Garmin požaduje odstranit:"
-
-#: openexpress/maps.py
-#, python-brace-format
 msgid "openExpress does not remove these files yet."
 msgstr "openExpress tyto soubory zatím neodstraňuje."
 
@@ -13477,6 +13545,21 @@ msgstr ""
 "V počítači není dostatek místa pro stažení mapy {name}. Požadované místo: "
 "{needed}, dostupné místo: {free}."
 
+#. TRANSLATORS: map status (the Maps page, `openexpress maps`): the map is on the device,
+#. but Garmin's server leaves it out of its list of maps at the moment
+#: openexpress/maps.py
+#, fuzzy, python-brace-format
+#| msgid "In Your Garmin Account"
+msgid "not on Garmin's current list"
+msgstr "Ve vašem účtu Garmin"
+
+#. TRANSLATORS: a step of a map install: files of an older version or of maps it
+#. replaces ("Removing old map files · 2 of 5")
+#: openexpress/maps.py
+#, python-brace-format
+msgid "Removing old map files"
+msgstr "Odstraňování starých mapových souborů"
+
 #. TRANSLATORS: on the Maps page, under a map whose files go to a folder the device hides
 #. ({folder}, e.g. .System), and under its own maps' folder there, without a full stop;
 #. openExpress installs software updates there, not maps
@@ -13527,12 +13610,13 @@ msgstr ""
 "Mapa „{name}“ už je v zařízení a načte se po jeho odpojení. Nejprve zařízení "
 "odpojte."
 
-#. TRANSLATORS: a step of a map install: files of an older version or of maps it
-#. replaces ("Removing old map files · 2 of 5")
+#. TRANSLATORS: progress of a map install, from the second try on: Garmin's server refused
+#. to activate the map and is asked again ("try 2 of 4"); short, for a narrow window
 #: openexpress/maps.py
-#, python-brace-format
-msgid "Removing old map files"
-msgstr "Odstraňování starých mapových souborů"
+#, fuzzy, python-brace-format
+#| msgid "Writing the unlock file again ({attempt} of {tries})"
+msgid "Activating the map… try {attempt} of {tries}"
+msgstr "Opakovaný zápis odemykacího souboru (pokus {attempt} z {tries})"
 
 #: openexpress/maps.py
 #, python-brace-format
