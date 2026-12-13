@@ -295,7 +295,8 @@ older one.
 
 When the maps listed come from an answer of Garmin's more than two minutes old, a line under
 **On the Device** says when it came (*Checked 12 min ago*), and the row **Maps** of the device page
-ends the same way. **Check Again** asks anew.
+ends the same way. **Check Again** reads the device anew; Garmin is asked for the maps again after
+an hour, or when the device's own list of its files changes.
 
 A map only partly on the device shows as *incomplete on the device*, without the version and the
 size the server lists, with **Install**. Before a map is installed, a question gives its *Map

@@ -36,6 +36,11 @@ REGISTER_PATH = "device-service/deviceregistration/device"
 # A 409 of the registration with this subcode: another account has an active subscription on
 # the device.
 SUBSCRIPTION_SUBCODE = 4091
+# The fields of a map's identifier (the answer of the map check) its activation sends back, by
+# their names in our answers (lower_keys) and as Garmin Express writes them.
+MAP_IDENTIFIER_FIELDS = {"regionpartnumber": "regionPartNumber",
+                         "mapimagepartnumber": "mapImagePartNumber",
+                         "activationrequestcode": "activationRequestCode"}
 
 
 def _hosts(client) -> dict[str, str]:
@@ -557,7 +562,11 @@ class GarminClient:
     def universal_maps(self, device_xml: bytes, reinstall: bool = False,
                        fresh: bool = False) -> dict:
         """The maps of the device; kept by its GarminDevice.xml (answers), so that the device
-        page and its page Maps share one answer. `fresh`: asked anew."""
+        page and its page Maps share one answer. Nothing but the time and another
+        GarminDevice.xml makes the program ask again, as in Garmin Express: the server answers
+        from an older and a newer catalog by turns, so each question could take an offer away.
+        Nor does the language (a key of the other answers of this server): for an hour after a
+        change of it the names may be in the one before. `fresh`: asked anew."""
         def ask():
             return self._omt(
                 "POST",
@@ -573,25 +582,22 @@ class GarminClient:
 
         return answers.ANSWERS.ask(
             answers.UNIVERSAL_MAPS,
-            (*self._omt_scope(), answers.xml_key(device_xml), reinstall), ask,
+            (self.settings.environment, answers.xml_key(device_xml), reinstall), ask,
             about=answers.device_tags(device_xml), fresh=fresh)
 
     def activate_maps(self, device_xml: bytes, identifiers: list[dict]) -> dict:
-        """Never kept (the answer holds the unlock data); what was kept of the device's maps
-        is forgotten, as the activation may change it."""
-        try:
-            return self._omt(
-                "POST",
-                "api/maps/universal/activate",
-                # TRANSLATORS: name of a server request (activating the maps installed on the
-                # device), shown before an error
-                _("Map activation"),
-                json={"garminDeviceXml": device_xml.decode("utf-8"),
-                      "installedMaps": identifiers},
-            )
-        finally:
-            answers.ANSWERS.forget(answers.UNIVERSAL_MAPS,
-                                   about=answers.xml_key(device_xml))
+        """`identifiers`: those of the map check, of each only the fields of
+        MAP_IDENTIFIER_FIELDS that are given. Never kept: the answer holds the unlock data."""
+        maps = [{name: i[key] for key, name in MAP_IDENTIFIER_FIELDS.items() if i.get(key)}
+                for i in identifiers]
+        return self._omt(
+            "POST",
+            "api/maps/universal/activate",
+            # TRANSLATORS: name of a server request (activating the maps installed on the
+            # device), shown before an error
+            _("Map activation"),
+            json={"garminDeviceXml": device_xml.decode("utf-8"), "installedMaps": maps},
+        )
 
     # --- the account's devices --------------------------------------------------------
 

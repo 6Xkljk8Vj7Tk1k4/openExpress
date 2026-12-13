@@ -30,12 +30,12 @@ log = logging.getLogger(__name__)
 
 
 def check_maps_again(win) -> None:
-    """"Check Again" on the Maps page: Garmin's servers are asked anew, unit-info too; the
-    folders of the device's top level ordinary MTP does not show that it needs are read anew
-    first, and the page after them (hidden_reading)."""
+    """"Check Again" on the Maps page: the device is read anew and unit-info asked anew; the maps
+    Garmin offers only once their answer is an hour old or the GarminDevice.xml another
+    (connect.universal_maps). The folders of the device's top level ordinary MTP does not show
+    that it needs are read anew first, and the page after them (hidden_reading)."""
     if win.session is not None:
         service.forget_unit_info(win.session)
-        answers.forget_session(answers.UNIVERSAL_MAPS, win.session)
     if not read_again(win):
         win.load_section("maps", force=True)
 

@@ -13,11 +13,11 @@ log = logging.getLogger(__name__)
 def forget_on_refresh(session) -> None:
     """Refresh (the button, F5, Try Again) asks Garmin's servers anew: the account's devices,
     the primary device, the account's country, its sensors and solar charging, and the software
-    and maps of the device open (answers); and the folders of its top level ordinary MTP does
-    not show are read anew (hidden_folders)."""
+    of the device open (answers; not its maps: connect.universal_maps); and the folders of its
+    top level ordinary MTP does not show are read anew (hidden_folders)."""
     answers.ANSWERS.forget((answers.ACCOUNT_DEVICES, answers.PRIMARY_TRAINING,
                             answers.ACCOUNT_COUNTRY, answers.SENSORS, answers.SOLAR))
-    answers.forget_session((answers.SOFTWARE_UPDATES, answers.UNIVERSAL_MAPS), session)
+    answers.forget_session(answers.SOFTWARE_UPDATES, session)
     if getattr(session, "storage", None) is not None:
         hidden_folders.forget(session.storage)
 

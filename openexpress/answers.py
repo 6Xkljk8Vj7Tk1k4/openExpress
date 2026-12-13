@@ -8,7 +8,9 @@ the environment and the login for the account's data, the environment and the la
 Garmin's update server, and for the answers about a device its GarminDevice.xml (as Garmin
 Express keys them). An answer is forgotten when what it says may have changed (forget: Refresh,
 an install, a change of the primary device, the login…), and a request that must be fresh
-asks anew (fresh=True: the ownership check before a write).
+asks anew (fresh=True: the ownership check before a write). The maps of a device are the
+exception: kept whatever the language, and nothing forgets them before their hour is over but
+the cache cleared (connect.universal_maps).
 
 Some kinds are also kept on disk for the next command (DISK_FIELDS: only the fields the
 program reads, never a token, never the raw unit-info, never unlock data), in the cache
@@ -124,9 +126,9 @@ MAP_FIELDS = frozenset({
     "deliverableoptions", "description", "displayname", "downloadhosts", "eulaurls",
     "externalpath", "failoverhosts", "filematch", "filename", "files", "filestoremove",
     "foregroundprimaryhost", "geographicregion", "identifier", "installationstate",
-    "installoptions", "ispreferred", "isreinstall", "majorversion", "maptype", "md5",
-    "minorversion", "path", "productgroupname", "release", "restriction", "restrictiontype",
-    "sizeinbytes", "title", "type", "url"})
+    "installoptions", "ispreferred", "isreinstall", "majorversion", "mapimagepartnumber",
+    "maptype", "md5", "minorversion", "partnumber", "path", "productgroupname", "release",
+    "restriction", "restrictiontype", "sizeinbytes", "title", "type", "url"})
 # The kinds kept on disk too, with the fields of each that go there (at any depth); a kind
 # not here stays in memory only (the account's country).
 DISK_FIELDS: dict[str, frozenset[str]] = {

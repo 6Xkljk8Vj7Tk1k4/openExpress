@@ -57,7 +57,7 @@ def test_nothing_private_goes_to_disk(tmp_path):
          "registrationdate": "2025-01-01", "serialnumber": "SER00001"}])
     ANSWERS.ask(answers.UNIT_INFO, ("prod", 3000000001, "006-X"), lambda: {
         "unitid": 3000000001, "serialnumber": "SER00002", "mapupdatetype": "Universal"})
-    ANSWERS.ask(answers.UNIVERSAL_MAPS, ("prod", "en-US", "xml", False), lambda: {
+    ANSWERS.ask(answers.UNIVERSAL_MAPS, ("prod", "xml", False), lambda: {
         "maps": [{"displayname": "TopoActive Made-up", "gma": "UNLOCK-DATA"}]})
     ANSWERS.ask(answers.PRIMARY_TRAINING, ("prod", "login"), lambda: {
         "deviceid": 3000000001, "token": "made-up-token"})

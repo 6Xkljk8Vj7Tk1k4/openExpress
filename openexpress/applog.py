@@ -315,6 +315,19 @@ def size(n: int | None) -> str:
     return f"{n:_} B"
 
 
+# A map file of Garmin's named after its part number, 006-D1234-01: "D1234010A.img".
+_MAP_FILE = re.compile(r"(D\d{4})(\d{3}[A-Z]\.\w+)", re.IGNORECASE)
+
+
+def map_file(path: str) -> str:
+    """The name of a file of one of Garmin's maps for the log: one made of a part number and a
+    version, seven digits in a row, is grouped ("D1234_010A.img"), or the filter would take it
+    for an identifier. Any other name is left as it is, to the filter."""
+    name = path.rsplit("/", 1)[-1]
+    found = _MAP_FILE.fullmatch(name)
+    return f"{found[1]}_{found[2]}" if found else name
+
+
 def counts(names) -> str:
     """`names` counted, e.g. "FIT_TYPE_4×2, FIT_TYPE_32×1"; "-" when there are none."""
     seen: dict[str, int] = {}

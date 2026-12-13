@@ -2575,7 +2575,9 @@ def cmd_maps(args) -> int:
             print(f"  - {path}")
         print(cleanup[-1])
 
-    code = 0  # 1 when the dry run of the trial says the map would be refused
+    # 1 when the dry run of the trial says the map would be refused, or a map of `maps update` was
+    # not activated
+    code = 0
     for m in targets:
         if args.maps_cmd == "remove":
             if (why := mp.removal_refused(m)) is not None:
@@ -2624,14 +2626,14 @@ def cmd_maps(args) -> int:
             msg = ngettext("Updating map {name} {version}: {count} file, download {size}, "
                            "space on the device {needed} ({free} free)",
                            "Updating map {name} {version}: {count} files, download {size}, "
-                           "space on the device {needed} ({free} free)", len(m.files))
+                           "space on the device {needed} ({free} free)", len(m.to_write))
         else:
             msg = ngettext("Installing map {name} {version}: {count} file, download {size}, "
                            "space on the device {needed} ({free} free)",
                            "Installing map {name} {version}: {count} files, download {size}, "
-                           "space on the device {needed} ({free} free)", len(m.files))
-        print(msg.format(name=m.name, version=m.version, count=len(m.files),
-                         size=human_size(m.size), needed=human_size(need),
+                           "space on the device {needed} ({free} free)", len(m.to_write))
+        print(msg.format(name=m.name, version=m.version, count=len(m.to_write),
+                         size=human_size(m.write_size), needed=human_size(need),
                          free=human_size(free)))
         for f in mp.write_order(m):
             print(f"  + {f.device_path}  {human_size(f.size)}")
@@ -2661,7 +2663,7 @@ def cmd_maps(args) -> int:
             print(_("Would be refused: {reason}").format(reason=reason))
             code = 1
         if not args.apply and trial and hidden:
-            largest = max(m.files, key=lambda f: f.size or 0, default=None)
+            largest = max(m.to_write, key=lambda f: f.size or 0, default=None)
             if largest is not None:
                 # TRANSLATORS: `openexpress maps install … --hidden-folder-trial`, a dry run:
                 # the largest file of the map and its size
@@ -2673,15 +2675,24 @@ def cmd_maps(args) -> int:
         if not args.apply:
             print(_("Dry run: nothing was downloaded or written. Add --apply."))
             continue
-        with _progress() as progress:
-            rep = mp.install(
-                m, all_maps, st,
-                activate=lambda ident: client.activate_maps(dev.raw, [ident]),
-                session=client.http,
-                url_salt=_url_salt(),
-                progress=progress,
-                hidden_trial=trial,
-            )
+        try:
+            with _progress() as progress:
+                rep = mp.install(
+                    m, all_maps, st,
+                    activate=lambda ident: client.activate_maps(dev.raw, [ident]),
+                    session=client.http,
+                    url_salt=_url_salt(),
+                    progress=progress,
+                    hidden_trial=trial,
+                )
+        except mp.ActivationFailed as e:
+            if args.maps_cmd != "update":
+                raise
+            # Garmin's server refused this map: nothing of it was changed, the next one may go.
+            log.info("maps update: %s not activated, going on (%s)", m.name, e)
+            _error(_("Error: {error}").format(error=e))
+            code = 1
+            continue
         if rep.kept:
             print(ngettext("{count} file was on the device already and read back the same: not "
                            "written again.",

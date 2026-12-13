@@ -317,7 +317,8 @@ you can read), each answer for its own time:
 - Of the device list and the primary training device, nothing else is kept: never a name you gave
   a device, a serial number, a date or anything of your profile.
 - **Refresh**, **Check Again**, an install, a change of the primary device and another login make
-  the program ask again.
+  the program ask again. The map offers are the exception: they are asked again only after an hour
+  or when the device's `GarminDevice.xml` changes.
 - The device page, the Maps page and the Updates page say when the software and map offers they
   show came, once they are more than two minutes old (*Checked 12 min ago*).
 - Uploads, the consents, the queue of Garmin Connect and every change to the account are always
@@ -335,7 +336,7 @@ you can read), each answer for its own time:
   the sign-in window is a web browser with its own.
 - openExpress uses the Garmin Express client headers so that the servers answer, but it does not
   hide that it is a different program. The `Garmin-Client-*` headers have the values of Garmin
-  Express 7.29.1.0 for Windows (name, version, platform and its version) and the language of the
+  Express 8.0.1.0 for Windows (name, version, platform and its version) and the language of the
   program.
 - These headers also carry a random session ID, made anew each time a device is opened in the
   window (also with Refresh) and for each command. There are two of them: one for Garmin's

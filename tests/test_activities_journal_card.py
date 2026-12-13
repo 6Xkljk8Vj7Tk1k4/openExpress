@@ -308,7 +308,8 @@ def test_an_update_from_before_the_journal_asks_once_over_the_list_as_it_was(tmp
     """settings.json as the release before the journal left it has no answer about it: the card
     on top of the page as it was, its rows of activities under it, nothing read for a journal;
     after Not Now the list as it was with the line at its bottom, the no saved and every other
-    setting as that release left it."""
+    setting as that release left it (but the version of Garmin Express, which was no setting of
+    the user's)."""
     from fakes import SETTINGS_BEFORE_THE_JOURNAL, settings_before_the_journal
     from gi.repository import Adw, Gtk
 
@@ -322,7 +323,8 @@ def test_an_update_from_before_the_journal_asks_once_over_the_list_as_it_was(tmp
     rows = [w for g in section.groups for w in descendants(g) if isinstance(w, Adw.ActionRow)]
     assert len(rows) >= 3 and reading == [] and "Show All" not in labels(section)
     button(section, "Not Now").emit("clicked")
-    assert json.loads(paths.settings_file().read_text()) == {**SETTINGS_BEFORE_THE_JOURNAL,
-                                                             "activity_journal": False}
+    expected = {**SETTINGS_BEFORE_THE_JOURNAL, "activity_journal": False}
+    del expected["client_version"]
+    assert json.loads(paths.settings_file().read_text()) == expected
     assert "Keep an Activity Journal?" not in labels(section)
     assert section.groups[-1] is win.activities_note and reading == []
