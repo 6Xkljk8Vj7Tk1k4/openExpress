@@ -106,7 +106,7 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.18.0" date="2026-12-13">
+    <release version="0.18.0" date="2026-12-14">
       <description translate="no">
         <p>The Maps page now shows files left over from older maps and removes them when you ask.</p>
         <ul>
