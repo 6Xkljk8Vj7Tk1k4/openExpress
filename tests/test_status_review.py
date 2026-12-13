@@ -775,6 +775,9 @@ def test_the_page_chosen_while_another_task_runs(review, shape, width, language)
         r.shape = shape
         s = plug(r, shape)
         sec = r.win.sections["status"]
+        # As the user starts one: once the window's own work after the opening is done, with no
+        # turn of the loop between.
+        assert turn_until(lambda: not r.win.busy, 30), "the window not free for another task"
         r.win.run_task("Syncing…", lambda: gate.wait(10), lambda _result: None)
         wait(lambda: r.win.busy, "the task")
         r.win.select_section("status")
