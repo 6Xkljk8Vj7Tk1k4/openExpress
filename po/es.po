@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.11.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 00:06+0100\n"
+"POT-Creation-Date: 2026-12-12 11:27+0100\n"
 "PO-Revision-Date: 2026-12-12 05:33+0000\n"
 "Last-Translator: Tomasz Bojanowski "
 "<tbojanowski@users.noreply.hosted.weblate.org>\n"
@@ -4188,6 +4188,11 @@ msgid ""
 msgstr ""
 "Ya hay una lista de reproducción con este nombre en el dispositivo y se "
 "reemplazará."
+
+#: openexpress/cli.py openexpress/gui/music_page.py openexpress/music.py
+#, python-brace-format
+msgid "The playlist has no tracks that can be added."
+msgstr "La lista de reproducción no tiene pistas que se puedan añadir."
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -8939,11 +8944,6 @@ msgstr "Lista de reproducción no añadida"
 #, python-brace-format
 msgid "No Tracks to Add"
 msgstr "No hay pistas que añadir"
-
-#: openexpress/gui/music_page.py openexpress/music.py
-#, python-brace-format
-msgid "The playlist has no tracks that can be added."
-msgstr "La lista de reproducción no tiene pistas que se puedan añadir."
 
 #: openexpress/gui/music_page.py
 #, python-brace-format

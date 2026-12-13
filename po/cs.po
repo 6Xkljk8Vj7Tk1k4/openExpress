@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 00:06+0100\n"
+"POT-Creation-Date: 2026-12-12 11:27+0100\n"
 "PO-Revision-Date: 2026-12-10 18:37+0000\n"
 "Last-Translator: prajzner <prajzner@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/openexpress/"
@@ -4255,6 +4255,11 @@ msgstr[2] ""
 msgid ""
 "A playlist with this name is already on the device and will be replaced."
 msgstr "Playlist s tímto názvem už v zařízení existuje a bude nahrazen."
+
+#: openexpress/cli.py openexpress/gui/music_page.py openexpress/music.py
+#, python-brace-format
+msgid "The playlist has no tracks that can be added."
+msgstr "Playlist neobsahuje žádné skladby, které lze přidat."
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -8979,11 +8984,6 @@ msgstr "Playlist se nepodařilo přidat"
 #, python-brace-format
 msgid "No Tracks to Add"
 msgstr "Žádné skladby k přidání"
-
-#: openexpress/gui/music_page.py openexpress/music.py
-#, python-brace-format
-msgid "The playlist has no tracks that can be added."
-msgstr "Playlist neobsahuje žádné skladby, které lze přidat."
 
 #: openexpress/gui/music_page.py
 #, python-brace-format
