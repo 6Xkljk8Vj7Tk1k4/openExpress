@@ -183,13 +183,17 @@ def test_a_download_waits_while_the_cache_is_being_cleared(cache):
 
 
 def test_installing_a_map_holds_the_cache(cache, monkeypatch):
-    """From its download to the copy to the device, a map install holds the cache."""
+    """From its download to the copy to the device, a map install holds the cache; the map then
+    waits for the device to take it in."""
+    import types
+
     from openexpress import maps
 
-    seen = []
+    seen, installed = [], types.SimpleNamespace(waiting=None)
     monkeypatch.setattr(maps, "_install", lambda *a, **kw: seen.append(in_use()))
-    maps.install(None, [], None, None)
+    maps.install(installed, [installed], None, None)
     assert seen == [True] and not in_use()
+    assert installed.waiting == maps.WAIT_INSTALL
 
 
 def test_installing_an_update_holds_the_cache(cache, monkeypatch):
