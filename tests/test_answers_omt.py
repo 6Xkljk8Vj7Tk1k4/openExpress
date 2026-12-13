@@ -1,8 +1,10 @@
 """The software and map checks of a device go through the kept answers (answers): the device
 page and its page share one request, a GarminDevice.xml that changed (the device plugged in
 again after an update) is asked anew, and what may have changed is forgotten: Refresh, Check
-Again, an update installed, a map activated. Counted on a made-up update server; all devices
-are made up."""
+Again on the Updates page, an update installed. The maps are asked again only after an hour or
+when the GarminDevice.xml changes, as in Garmin Express: its server answers from two catalogs by
+turns, so that each question could take an offer away. Counted on a made-up update server; all
+devices are made up."""
 import types
 from datetime import timedelta
 
@@ -122,20 +124,19 @@ def _window(unit=UNIT):
                     loaded=[], load_section=None)
 
 
-def test_refresh_forgets_the_checks_of_the_device_open(server):
+def test_refresh_forgets_the_software_check_of_the_device_open_and_keeps_its_maps(server):
     from openexpress.gui.tasks import forget_on_refresh
 
     client = _client(server)
     client.software_updates(XML)
     client.universal_maps(XML)
     other = RTL515_XML.replace("3000000003", "3000000004").encode()
-    client.universal_maps(other)  # another device: kept
+    client.software_updates(other)  # another device: kept
     forget_on_refresh(_window().session)
     client.software_updates(XML)
     client.universal_maps(XML)
-    client.universal_maps(other)
-    assert _paths(server) == ["v1/updates", "universal/update", "universal/update",
-                              "v1/updates", "universal/update"]
+    client.software_updates(other)
+    assert _paths(server) == ["v1/updates", "universal/update", "v1/updates", "v1/updates"]
 
 
 def test_check_again_on_the_updates_page_asks_anew(server):
@@ -150,26 +151,29 @@ def test_check_again_on_the_updates_page_asks_anew(server):
     assert len(server.sent) == 2 and win.loaded == [("updates", True)]
 
 
-def test_check_again_on_the_maps_page_asks_anew(server, monkeypatch):
+def test_check_again_on_the_maps_page_keeps_the_answer_of_the_maps(server, monkeypatch):
     from openexpress import service
     from openexpress.gui import maps_page
 
-    monkeypatch.setattr(service, "forget_unit_info", lambda session: None)
+    forgotten = []
+    monkeypatch.setattr(service, "forget_unit_info", forgotten.append)
     client = _client(server)
     client.universal_maps(XML)
     win = _window()
     win.load_section = lambda key, force=False: win.loaded.append((key, force))
     maps_page.check_maps_again(win)
     client.universal_maps(XML)
-    assert len(server.sent) == 2 and win.loaded == [("maps", True)]
+    assert len(server.sent) == 1 and win.loaded == [("maps", True)]
+    assert forgotten == [win.session]
 
 
-def test_an_activated_map_forgets_the_maps_of_the_device(server):
+def test_an_activated_map_keeps_the_maps_of_the_device(server):
     client = _client(server)
     client.universal_maps(XML)
-    client.activate_maps(XML, [{"id": 1}])
+    client.activate_maps(XML, [{"regionpartnumber": "a region", "mapimagepartnumber": "an image",
+                                "activationrequestcode": "a code"}])
     client.universal_maps(XML)
-    assert _paths(server) == ["universal/update", "universal/activate", "universal/update"]
+    assert _paths(server) == ["universal/update", "universal/activate"]
 
 
 def test_an_update_installed_forgets_the_software_check(server, monkeypatch):
@@ -256,5 +260,4 @@ def test_refresh_and_an_install_forget_also_an_xml_written_otherwise(server, mon
     install_updates(types.SimpleNamespace(storage=None, client=client, device=device), [],
                     None)  # an install
     client.software_updates(xml, include_reinstalls=True)
-    assert _paths(server) == ["v1/updates", "universal/update", "v1/updates",
-                              "universal/update", "v1/updates"]
+    assert _paths(server) == ["v1/updates", "universal/update", "v1/updates", "v1/updates"]

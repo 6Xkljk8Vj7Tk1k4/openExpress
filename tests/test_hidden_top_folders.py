@@ -2271,7 +2271,9 @@ def test_without_the_trial_a_map_is_never_written_into_the_folder_the_device_hid
     assert fake.steps == [] and map_downloads == []
 
 
-def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigator, map_downloads):
+def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigator, map_downloads,
+                                                                         monkeypatch):
+    """Its first file, the activation, the other files; then the device."""
     fake = trial_navigator()
     storage = OverUsb(navigator, fake)
     found = _trial_maps(storage)
@@ -2284,8 +2286,13 @@ def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigato
         return real_handle(operation, params, data)
 
     fake._handle = noted
+    fetch = download.fetch
+    monkeypatch.setattr(download, "fetch", lambda urls, dest, *a, **kw: (
+        order.append(f"get {dest.name}"), fetch(urls, dest, *a, **kw))[1])
     report = _install_trial(storage, found, order)
-    assert order == ["activate", "device"] and sorted(map_downloads) == sorted(
+    first, *others = [f"get {hashlib.md5(data).hexdigest()}"
+                      for data in sorted(NEW_MAP.values(), key=len)]
+    assert order == [first, "activate", *others, "device"] and sorted(map_downloads) == sorted(
         hashlib.md5(d).hexdigest() for d in NEW_MAP.values())
     # One session to write: the old file of this map removed, the shared one kept.
     assert ("delete", ".System/Map/D0000001A.img") in fake.steps
@@ -2296,6 +2303,36 @@ def test_the_trial_downloads_and_activates_before_it_changes_the_device(navigato
     assert fake.data_at(UNLOCK[0]) == UNLOCK[1]
     assert sorted(report.written) == sorted(NEW_MAP) and report.unlocks == [UNLOCK[0]]
     assert report.removed == [".System/Map/D0000001A.img"] and report.kept == []
+
+
+def test_the_trial_leaves_the_file_shared_with_a_map_newer_on_the_device(navigator, map_downloads):
+    """The answer knows only the older version of the other map's file: the newer one stays."""
+    fake = trial_navigator()
+    storage = OverUsb(navigator, fake)
+    entries = [_trial_map(files={**NEW_MAP, SHARED: b"an older shared file"}),
+               {**_other_map(), "installationstate": 3}]
+    found = _trial_maps(storage, *entries)
+    report = _install_trial(storage, found)
+    assert fake.data_at(SHARED) == MAP_FILE and not [step for step in fake.steps if SHARED in step]
+    assert sorted(report.written) == sorted(NEW_MAP) == sorted(
+        path for path in NEW_MAP if fake.data_at(path) == NEW_MAP[path])
+    (m,) = [m for m in _trial_maps(storage, *entries) if m.name == TRIAL_NAME]
+    assert m.waiting == maps.WAIT_INSTALL
+
+
+def test_the_trial_names_the_old_file_removed_and_the_one_left_in_the_log(navigator, map_downloads,
+                                                                           caplog):
+    from openexpress import applog
+
+    storage = OverUsb(navigator, trial_navigator())
+    found = _trial_maps(storage)
+    with caplog.at_level("INFO", logger="openexpress"):
+        _install_trial(storage, found)
+    lines = [applog.redact(line) for line in caplog.messages]
+    size = applog.size(len(MAP_FILE))
+    assert f"hidden folders: the old D0000_001A.img ({size}) deleted" in lines
+    assert ("map install: on Garmin's list of old files, not removed: "
+            "Shared.img (shared with Made-up Other Map)") in lines
 
 
 def test_the_trial_logs_the_time_of_each_copy_and_check_apart(navigator, map_downloads, caplog):

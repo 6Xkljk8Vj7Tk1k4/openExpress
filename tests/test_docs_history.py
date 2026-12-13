@@ -12,7 +12,7 @@ MONTHS = ("January|February|March|April|May|June|July|August|September|October|N
           "December")
 DATE = re.compile(rf"\b\d{{1,2}} ({MONTHS}) \d{{4}}\b|\b({MONTHS}) (\d{{1,2}}, )?\d{{4}}\b"
                   r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\.\d{1,2}\.\d{4}\b")
-VERSION = re.compile(r"\b0\.\d+\.\d+\b")
+VERSION = re.compile(r"(?<![\w.])0\.\d+\.\d+\b")
 
 
 def history(path: Path) -> list[str]:
@@ -36,7 +36,8 @@ def test_the_documents_say_no_dates_and_no_versions_of_openexpress():
 def test_the_guard_finds_a_date_or_a_version_of_openexpress(tmp_path):
     made_up = tmp_path / "made_up.md"
     made_up.write_text("tested on 14 October 2026\nas in October 2026 and 2026-10-14\n"
-                       "since 0.6.12\n| a row | Flatpak 0.6.1 |\nGNOME 50, libadwaita 1.5\n",
+                       "since 0.6.12\n| a row | Flatpak 0.6.1 |\nGNOME 50, libadwaita 1.5, "
+                       "Garmin Express 8.0.1.0\n",
                        encoding="utf-8")
     hits = [hit.split(": ", 1)[1] for hit in history(made_up)]
     assert hits == ["14 October 2026", "October 2026", "2026-10-14", "0.6.12", "0.6.1"]

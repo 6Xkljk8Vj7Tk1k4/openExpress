@@ -881,8 +881,8 @@ def write_map(storage: Storage, name: str, removing: list[str], files: list[File
                     session.delete(item.handle, size=item.size)
                     del places[split[path][0].casefold()][2][item.name.casefold()]
                     out.removed.append(path)
-                    log.info("hidden folders: the old %s (%s) deleted", item.name,
-                             applog.size(item.size))
+                    log.info("hidden folders: the old %s (%s) deleted",
+                             applog.map_file(item.name), applog.size(item.size))
                 total, before = sum(f.size for f in files), 0
                 for f in files:
                     told = (byte_steps(progress, copying, before=before, total=total)

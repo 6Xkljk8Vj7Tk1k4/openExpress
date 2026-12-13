@@ -88,6 +88,17 @@ def test_redact_removes(what, text, secret):
     assert secret not in applog.redact(text)
 
 
+@pytest.mark.parametrize("path, said", [
+    ("Garmin/D9001019A.img", "D9001_019A.img"), ("Garmin/SID/d9001019a.sid", "d9001_019a.sid"),
+    ("Garmin/DA900000.sid", "DA900000.sid"), ("Garmin/gmapbmap.img", "gmapbmap.img"),
+    ("Garmin/D90010191.img", "D<number>.img"), ("Garmin/9001019.img", "<number>.img"),
+    ("Garmin/my D9001019A.img", "my D<number>A.img")])
+def test_the_name_of_a_map_file_of_garmin_is_readable_in_the_log(path, said):
+    """Its part number and version, seven digits in a row, are no identifier; any other name is
+    left to the filter."""
+    assert applog.redact(applog.map_file(path)) == said
+
+
 def test_redact_keeps_what_is_useful():
     text = ("sync: 2 files uploaded, 0 failed in 12.5 s; USB 091e:0003 then 091e:51b4; "
             "part 006-B4532-00, software 23.39, HTTP 204, 265.5 KB, FIT_TYPE_39")

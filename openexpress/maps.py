@@ -1,10 +1,10 @@
 """"Universal" maps (TopoActive, base maps, CourseView, Ski) for watches.
 
 As in Garmin Express: the server returns the maps assigned to the device, the client
-downloads the files, activates the map on the server (the response contains .gma unlock
-files) and writes everything to the watch (`write_order`). A file other maps use is never
-deleted. A map written or removed waits until the device is unplugged (`mark_waiting`): only
-then does the device take it in.
+downloads the first file of a map, activates the map on the server (the response contains .gma
+unlock files), downloads its other files and writes everything to the watch (`write_order`). A
+file other maps use is never deleted. A map written or removed waits until the device is unplugged
+(`mark_waiting`): only then does the device take it in.
 
 There is no license circumvention here: only what the server offers for this device is
 installed. A map Garmin does not offer in the country of the Garmin account (its
@@ -32,6 +32,7 @@ from openexpress.errors import UserFacingError
 from openexpress.i18n import _, country_name, human_size
 from openexpress.progress import (
     Step,
+    Waiting,
     byte_steps,
     checking_text,
     copying_text,
@@ -51,10 +52,29 @@ WAIT_INSTALL, WAIT_REMOVE = "install", "remove"
 # does: one try and five more.
 UNLOCK_TRIES = 6
 UNLOCK_PAUSE_S = 5
+# The activation of a map that failed, whatever the error, is tried again after a pause, as
+# Garmin Express does: one try and three more.
+ACTIVATION_TRIES = 4
+ACTIVATION_PAUSE_S = 5
 
 
 class MapError(UserFacingError):
     pass
+
+
+class ActivationFailed(MapError):
+    """Garmin's server did not activate the map (`error`: what the last request said): nothing on
+    the device was changed, and what was downloaded stays in the cache. Another map may still be
+    installed."""
+
+    def __init__(self, error) -> None:
+        # TRANSLATORS: error of a map install or update, in the window and on the command line. To
+        # activate a map: to ask Garmin's server for the file that unlocks it on this device;
+        # {error}: the name of the request and what went wrong, e.g. "Map activation: server
+        # error (HTTP 500)"; "what was downloaded": the files of the map on this computer
+        super().__init__(_("Garmin's server did not activate the map ({error}). Nothing on the "
+                           "device was changed, and what was downloaded is kept. Try again "
+                           "later.").format(error=error))
 
 
 @dataclass(frozen=True)
@@ -82,6 +102,9 @@ class MapFile:
     url: str
     md5: str | None
     size: int
+    # "006-D1234-19": the same for every version of the file but for its end, which goes up with
+    # the version (_numbered); "" when the server gives none.
+    part_number: str = ""
 
 
 @dataclass
@@ -126,8 +149,9 @@ class UniversalMap:
     # The cleanup rules of the answer, for every map as Garmin Express keeps them (only
     # shown: cleanup_plan).
     cleanup_rules: tuple[CleanupRule, ...] = ()
-    # The size of each of its files on the device (also those a newer version removes), by
-    # its path in lower case, as mark_waiting found them; None when they are not known (not
+    # The size of each of its files on the device (also those a newer version removes, and, of a
+    # map on the device, those GarminDevice.xml lists in another version), by its path in lower
+    # case, as mark_waiting found them; None when they are not known (not
     # checked against the device, its listing failed, or a folder of its files is hidden and
     # was not read).
     device_sizes: dict[str, int] | None = None
@@ -139,9 +163,18 @@ class UniversalMap:
     # (mark_waiting), the files of the maps the server sees there left out. Any: another version
     # of it, not known which, so it is not offered (passed_over).
     other_sizes: int = 0
+    # A map the server calls not installed while the device lists its image in a later version
+    # (mark_waiting): Garmin's server answers from an older and a newer catalog by turns, and the
+    # older one does not know the files of the newer version. Its state is then 3, as the server
+    # gives it when it does know them.
+    newer_listed: bool = False
+    # Those of its files, by their paths in lower case, that an install leaves as they are on the
+    # device (mark_waiting): a map newer there has them too, and the answer knows only their
+    # older version.
+    left: frozenset[str] = frozenset()
 
     # The states of the server ("installationState"): 0 not installed, 1 installed, 2 partly
-    # on the device, 3 a newer version on the device.
+    # on the device, 3 a newer version on the device (also newer_listed).
 
     @property
     def listed(self) -> bool:
@@ -212,6 +245,15 @@ class UniversalMap:
     @property
     def size(self) -> int:
         return sum(f.size for f in self.files)
+
+    @property
+    def to_write(self) -> list[MapFile]:
+        """The files an install downloads and writes: all but those it leaves on the device."""
+        return [f for f in self.files if f.device_path.casefold() not in self.left]
+
+    @property
+    def write_size(self) -> int:
+        return sum(f.size for f in self.to_write)
 
     @property
     def status(self) -> str:
@@ -652,6 +694,7 @@ def parse_maps(response: dict) -> list[UniversalMap]:
                 url=deliv.get("url") or "",
                 md5=md5,
                 size=int(deliv.get("sizeinbytes") or 0),
+                part_number=str(f.get("partnumber") or ""),
             ))
         if unchecked:
             log.info("maps: the server gave no valid MD5 for %d file(s) of %s; it cannot be "
@@ -694,13 +737,49 @@ def find(maps: list[UniversalMap], name: str) -> UniversalMap:
                    .format(names="; ".join(m.name for m in partial)))
 
 
+_NUMBERED = re.compile(r"(.+)-(\d+)")
+
+
+def _numbered(part_number) -> tuple[str, int] | None:
+    """A part number as what every version of the file has in common and its end, the version;
+    None for anything else."""
+    found = _NUMBERED.fullmatch(part_number) if isinstance(part_number, str) else None
+    return (found[1], int(found[2])) if found else None
+
+
+def _listed_files(device) -> dict[str, list[tuple[int, str]]]:
+    """The files GarminDevice.xml lists, by what the versions of each have in common in their part
+    number: the end of the number and the path, in lower case."""
+    out: dict[str, list[tuple[int, str]]] = {}
+    for f in getattr(device, "update_files", None) or []:
+        number = _numbered(f.part_number)
+        if number is not None:
+            path = posixpath.join(_device_path(f.path).strip("/"), f.filename).casefold()
+            out.setdefault(number[0], []).append((number[1], path))
+    return out
+
+
+def _mark_newer(maps: list[UniversalMap], listed: dict[str, list[tuple[int, str]]]) -> None:
+    """Sets `newer_listed` on the maps the server calls not installed whose image the device
+    lists (`listed`, _listed_files) in a later version. Only the image tells: other files may be
+    those of another map on the device too. Never removed: the answer names only the older
+    version's files, so a part of the newer one would stay."""
+    for m in maps:
+        image = _numbered(m.identifier.get("mapimagepartnumber"))
+        if m.state == 0 and image is not None and any(
+                end > image[1] for end, _path in listed.get(image[0], ())):
+            m.newer_listed, m.state, m.can_uninstall = True, 3, False
+
+
 def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> None:
     """Sets `waiting` on the maps written to or removed from the device that the device has
     not taken in yet: it does that when it is unplugged, and only then do GarminDevice.xml and
     so Garmin's server know. Read from the files on the device against the server's list,
     nothing remembered; none is marked when the files cannot be listed. With the `device`
-    (its GarminDevice.xml): the maps whose files go to a folder it hides inside a seen one
-    (hidden_inside)."""
+    (its GarminDevice.xml): the maps newer there than the server knows (newer_listed), and those
+    whose files go to a folder it hides inside a seen one (hidden_inside)."""
+    listed = _listed_files(device)
+    _mark_newer(maps, listed)
     for m in maps:
         m.hidden_inside = None
         m.waiting = None
@@ -708,6 +787,8 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
         m.device_sizes = None
         m.partly_written = False
         m.other_sizes = 0
+        # Until the files are listed: left rather than replaced, the newer map being there.
+        m.left = _shared_with_newer(maps, m)
     wanted = {p for m in maps for p in m.all_paths}
     present: dict[str, int] = {}  # casefolded path -> size, one listing per folder
     unseen: set[str] = set()  # casefolded folders the listing does not show
@@ -747,15 +828,24 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
     for m in maps:
         paths = {p.casefold() for p in m.all_paths}
         if not any(posixpath.dirname(p) in unread for p in paths):
+            if m.listed:
+                # Also in a version the answer does not name (an older catalog of the server's).
+                numbers = (_numbered(f.part_number) for f in m.files)
+                paths |= {path for number in numbers if number is not None
+                          for _end, path in listed.get(number[0], ())}
             m.device_sizes = {p: present[p] for p in paths if p in present}
+        # One the device does not have is written; in a folder not read that is not known.
+        m.left = frozenset(p for p in m.left
+                           if p in present or posixpath.dirname(p) in unread)
     for m in maps:
         # Written: the server does not have the map (or has an older version), yet every file
-        # of the map is on the device, at the size the server gives.
-        on_device = [present.get(f.device_path.casefold()) == f.size for f in m.files]
+        # of the map is on the device, at the size the server gives (those an install leaves there
+        # say nothing).
+        on_device = [present.get(f.device_path.casefold()) == f.size for f in m.to_write]
         # An update with the very names of the files installed now cannot be told apart.
-        new_names = {f.device_path.casefold() for f in m.files} - {
+        new_names = {f.device_path.casefold() for f in m.to_write} - {
             p.casefold() for p in m.files_to_remove}
-        if (m.files and all(on_device)
+        if (on_device and all(on_device)
                 and (not m.installed or (not m.is_reinstall and new_names))):
             m.waiting = WAIT_INSTALL
     for m in maps:
@@ -777,11 +867,23 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
             # No folder of its files is seen: that says nothing of the map.
             m.unseen = True
             continue
+        if m.newer_listed:
+            continue  # its files on the device have names the answer does not know
         if own and not any(p in present for p in own):
             removed.append(m)
     for m in removed:
         m.waiting = WAIT_REMOVE
     log_states(storage, maps)
+
+
+def _shared_with_newer(maps: list[UniversalMap], target: UniversalMap) -> frozenset[str]:
+    """The files of `target`, by their paths in lower case, that a map newer on the device than
+    the server's version has too: the answer is then of an older catalog than the files there.
+    None of a map newer there itself, which is never installed."""
+    if target.state == 3:
+        return frozenset()
+    newer = {p.casefold() for m in maps if m.state == 3 for p in m.all_paths}
+    return frozenset(f.device_path.casefold() for f in target.files) & newer
 
 
 def _mark_hidden_inside(storage: Storage, maps: list[UniversalMap], device) -> None:
@@ -808,7 +910,7 @@ def _partly_written(m: UniversalMap, maps: list[UniversalMap], present: dict[str
     say nothing."""
     if m.hidden_folder is None or m.device_sizes is None or m.waiting or not m.files:
         return False
-    here = [present.get(f.device_path.casefold()) == f.size for f in m.files]
+    here = [present.get(f.device_path.casefold()) == f.size for f in m.to_write]
     if all(here):
         return False
     new = {f.device_path.casefold() for f in m.files}
@@ -833,9 +935,9 @@ def hidden_space(storage: Storage, m: UniversalMap, removing: list[str]) -> tupl
     files and those it writes over counted as they are removed first, from what openExpress's
     own session read (device_sizes); the device's free space."""
     sizes = m.device_sizes or {}
-    gone = {p.casefold() for p in removing} | {f.device_path.casefold() for f in m.files}
+    gone = {p.casefold() for p in removing} | {f.device_path.casefold() for f in m.to_write}
     freed = sum(sizes.get(p, 0) for p in gone)
-    return max(0, m.size - freed), storage.free_space()
+    return max(0, m.write_size - freed), storage.free_space()
 
 
 def free_on_computer() -> int:
@@ -848,14 +950,14 @@ def free_on_computer() -> int:
 
 def download_space(m: UniversalMap) -> tuple[int, int]:
     """(needed, free) on this computer: the files of `m` not in the cache yet, and the space."""
-    needed = sum(f.size or 0 for f in m.files if not (
+    needed = sum(f.size or 0 for f in m.to_write if not (
         f.md5 and cache_file(f).exists() and cache_file(f).stat().st_size == f.size))
     return needed, free_on_computer()
 
 
 def trial_minutes(m: UniversalMap) -> int:
     """About how many minutes writing and reading back the files of `m` take, at TRIAL_PACE."""
-    return max(1, -(-m.size // (TRIAL_PACE * 60)))
+    return max(1, -(-m.write_size // (TRIAL_PACE * 60)))
 
 
 def no_complete_map_text() -> str:
@@ -1044,6 +1146,22 @@ def removal_list(maps: list[UniversalMap], target: UniversalMap, rewriting: bool
     return [p for p in target.files_to_remove if p.casefold() not in keep | new]
 
 
+def _log_old_kept(m: UniversalMap, maps: list[UniversalMap]) -> None:
+    """Names in the log the files on the device that Garmin's server lists to remove for `m` and
+    an install does not remove (removal_list), each with the reason: without them a file no map
+    uses any more cannot be told from one the server never listed."""
+    removing = set(removal_list(maps, m, rewriting=True))
+    new = {f.device_path.casefold() for f in m.files}
+    kept = []
+    for p in on_the_device(m, [p for p in m.files_to_remove if p not in removing]):
+        users = _users(maps, m, p)
+        why = ([f"shared with {', '.join(users)}"] if users else []) + (
+            ["in the new version"] if p.casefold() in new else [])
+        kept.append(f"{applog.map_file(p)} ({', '.join(why)})")
+    if kept:
+        log.info("map install: on Garmin's list of old files, not removed: %s", ", ".join(kept))
+
+
 class SpacePlan(NamedTuple):
     """An install's space on the device, and the old files it removes."""
     needed: int  # free while it writes
@@ -1058,24 +1176,24 @@ def space_plan(storage: Storage, m: UniversalMap, removing: list[str]) -> SpaceP
     is done, the old files removed and those written over giving theirs back, and which of the
     old files `removing` names the device has."""
     gone = {p.casefold() for p in removing}
-    replacing = [f.device_path for f in m.files if f.device_path.casefold() not in gone]
+    replacing = [f.device_path for f in m.to_write if f.device_path.casefold() not in gone]
     # Every folder of these files listed once (over MTP each listing is a round trip).
     sizes = storage.sizes([*removing, *replacing])
     freed = sum(sizes[p] or 0 for p in removing)
     replaced = sum(sizes[p] or 0 for p in replacing)
-    change = m.size - freed - replaced
+    change = m.write_size - freed - replaced
     # A file being replaced frees its space before the new one is written over MTP only; on
     # a drive it stays until the new one is whole.
-    needed = m.size - freed - (0 if storage.replaces_atomically else replaced)
+    needed = m.write_size - freed - (0 if storage.replaces_atomically else replaced)
     return SpacePlan(max(0, needed), change, [p for p in removing if sizes[p] is not None])
 
 
 def write_order(m: UniversalMap) -> list[MapFile]:
-    """The files of a map in the order install downloads and writes them, and the plan lists
-    them: smallest first, as Garmin Express does, so the small type and search files are on
-    the device before the big map and terrain files. Files of the same size keep the order
-    of the server (the sort is stable)."""
-    return sorted(m.files, key=lambda f: f.size)
+    """The files of a map install downloads and writes (not those it leaves on the device), in
+    its order, and the plan lists them so: smallest first, as Garmin Express does, so the small
+    type and search files are on the device before the big map and terrain files. Files of the
+    same size keep the order of the server (the sort is stable)."""
+    return sorted(m.to_write, key=lambda f: f.size)
 
 
 def cache_file(f: MapFile) -> Path:
@@ -1111,14 +1229,13 @@ def _install(
         raise MapError(cannot_install_message(m))
     removing = removal_list(all_maps, m, rewriting=True)
     if m.hidden_folder is not None:
-        return _install_hidden(m, removing, storage, activate, session, progress, url_salt,
-                               sleep)
+        return _install_hidden(m, all_maps, removing, storage, activate, session, progress,
+                               url_salt, sleep)
     plan = space_plan(storage, m, removing)
     storage.require_space(plan.needed, SPACE_MARGIN, error=MapError)
     removing = plan.old  # Garmin's list may name old files the device does not have
 
-    local = _download(m, session, progress, url_salt)
-    unlocks = _activation(m, activate, say_to(progress))
+    local, unlocks = _download_and_activate(m, session, progress, url_salt, activate, sleep)
     files = write_order(m)
     say = say_to(progress)
     report = MapReport()
@@ -1127,7 +1244,7 @@ def _install(
         _write_all(m, all_maps, storage, removing, files, local, unlocks, progress, say, sleep,
                    report)
     log.info("map install: %s %s, %d files written (%s), %d old files removed, %d unlock files"
-             " (md5 %s)", m.name, m.version, len(report.written), applog.size(m.size),
+             " (md5 %s)", m.name, m.version, len(report.written), applog.size(m.write_size),
              len(report.removed), len(report.unlocks), ", ".join(report.gmas) or "-")
     return report
 
@@ -1135,13 +1252,14 @@ def _install(
 def _write_all(m, all_maps, storage, removing, files, local, unlocks, progress, say, sleep,
                report: MapReport) -> None:
     """The old files of `m` removed, its files written and checked, then its unlock files."""
+    _log_old_kept(m, all_maps)
     for n, p in enumerate(removing, 1):
         # TRANSLATORS: a step of a map install: files of an older version or of maps it
         # replaces ("Removing old map files · 2 of 5")
         say(Step(_("Removing old map files"), n, len(removing)))
-        log.debug("map install: removing %s", p)
         if storage.delete(p):  # one gone since the space was read is not counted
             report.removed.append(p)
+            log.info("map install: old file removed: %s", applog.map_file(p))
     shared = protected_files(all_maps, m)
     copying, checking = copying_text(m.name), checking_text(m.name)
     copy_total = sum(f.size or 0 for f in files)
@@ -1165,14 +1283,24 @@ def _write_all(m, all_maps, storage, removing, files, local, unlocks, progress, 
         report.gmas.append(_short_md5(data))
 
 
-def _download(m: UniversalMap, session, progress, url_salt: str | None) -> dict[str, Path]:
-    """Every file of `m` downloaded and checked against its MD5 (download.fetch; one in the
-    cache already is not downloaded again), by its path on the device."""
+def _download_and_activate(m: UniversalMap, session, progress, url_salt: str | None, activate,
+                           sleep: Callable[[float], None], strict: bool = False,
+                           ) -> tuple[dict[str, Path], list[tuple[str, str]]]:
+    """Every file of `m` to write downloaded and checked against its MD5 (download.fetch; one in
+    the cache already is not downloaded again), by its path on the device, and its unlock files
+    (_activation). The map is activated once its first file is here, as Garmin Express does: an
+    activation that fails is known before gigabytes are downloaded. Garmin Express then writes to
+    the device while it still downloads; here the device waits for every file, so that a
+    download that stops never leaves it without the map."""
+    if m.left:
+        log.info("map install: left on the device, shared with a map newer there: %s",
+                 ", ".join(sorted(applog.map_file(p) for p in m.left)))
     local: dict[str, Path] = {}
+    unlocks: list[tuple[str, str]] | None = None
     # The map as a whole, by its name: the files are the server's and the device's own.
     downloaded = byte_steps(progress, downloading_text(m.name))
     # One bar for all the files of the map.
-    overall = download.Overall(m.size, downloaded) if downloaded is not None else None
+    overall = download.Overall(m.write_size, downloaded) if downloaded is not None else None
     for f in write_order(m):
         log.debug("map install: downloading %s (%s)", f.device_path, applog.size(f.size))
         urls = [h + f.url.lstrip("/") for h in m.hosts] if not f.url.startswith("http") else [f.url]
@@ -1182,15 +1310,37 @@ def _download(m: UniversalMap, session, progress, url_salt: str | None) -> dict[
                                               progress=overall.file() if overall else None)
         if overall:
             overall.finished(f.size)
-    return local
+        if unlocks is None:
+            unlocks = _activation(m, activate, say_to(progress), sleep, strict)
+    return local, unlocks or []
 
 
-def _activation(m: UniversalMap, activate, say, strict: bool = False) -> list[tuple[str, str]]:
+def _activated(m: UniversalMap, activate, sleep: Callable[[float], None]) -> dict:
+    """The answer of the activation, asked ACTIVATION_TRIES times while the request fails
+    (refused, an error of the server, no network, an answer that cannot be read), with a pause
+    between; then ActivationFailed with the words of the last."""
+    attempt = 1
+    while True:
+        try:
+            return activate(m.identifier)
+        except ApiError as e:
+            log.warning("map install: the activation of %s %s failed (try %d of %d): %s%s", m.name,
+                        m.version, attempt, ACTIVATION_TRIES, type(e).__name__,
+                        f", HTTP {e.status}" if e.status else "", extra=applog.TOLD)
+            if attempt == ACTIVATION_TRIES:
+                raise ActivationFailed(e) from e
+        attempt += 1
+        sleep(ACTIVATION_PAUSE_S)
+
+
+def _activation(m: UniversalMap, activate, say, sleep: Callable[[float], None],
+                strict: bool = False) -> list[tuple[str, str]]:
     """The map activated on Garmin's server: its unlock files, (file name, data in base64).
     `strict` (the trial): an unlock file without its place on the device refuses the map,
     before the device changes."""
-    say(_("Activating the map on the Garmin server…"))
-    act = activate(m.identifier)
+    # Said once: the window's bar moves until the next step, however many tries it takes.
+    say(Waiting(_("Activating the map on the Garmin server…")))
+    act = _activated(m, activate, sleep)
     entries = act.get("unlocks") or []
     if strict and any(u.get("gma") and not u.get("filename") for u in entries):
         log.warning("map install: the activation of %s %s gave an unlock file without its "
@@ -1212,8 +1362,8 @@ def _activation(m: UniversalMap, activate, say, strict: bool = False) -> list[tu
     return unlocks
 
 
-def _install_hidden(m: UniversalMap, removing: list[str], storage: Storage, activate,
-                    session, progress, url_salt: str | None,
+def _install_hidden(m: UniversalMap, all_maps: list[UniversalMap], removing: list[str],
+                    storage: Storage, activate, session, progress, url_salt: str | None,
                     sleep: Callable[[float], None]) -> MapReport:
     """The trial: a map into a folder the device hides, read through openExpress's own session.
     Nothing on the device changes until every file is downloaded and checked and the map is
@@ -1230,12 +1380,13 @@ def _install_hidden(m: UniversalMap, removing: list[str], storage: Storage, acti
     if need_here + SPACE_MARGIN > free_here:
         raise MapError(no_room_on_computer_text(m.name, need_here + SPACE_MARGIN, free_here))
     log.info("map install: %s %s into %s (the trial): %d files (%s), %d old files to remove",
-             m.name, m.version, m.hidden_folder, len(m.files), applog.size(m.size),
+             m.name, m.version, m.hidden_folder, len(m.to_write), applog.size(m.write_size),
              len(on_the_device(m, removing)))
-    local = _download(m, session, progress, url_salt)
-    unlocks = _activation(m, activate, say_to(progress), strict=True)
+    local, unlocks = _download_and_activate(m, session, progress, url_salt, activate, sleep,
+                                            strict=True)
     files = [hidden_folders.FileToWrite(f.device_path, local[f.device_path], f.size, f.md5)
              for f in write_order(m)]
+    _log_old_kept(m, all_maps)
     try:
         done = hidden_folders.write_map(
             storage, m.name, removing, files,

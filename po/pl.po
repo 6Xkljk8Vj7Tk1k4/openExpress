@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 11:27+0100\n"
+"POT-Creation-Date: 2026-12-12 23:47+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -13216,6 +13216,19 @@ msgstr "wysłane do Garmin Connect {when}"
 #, python-brace-format
 msgid "Errors: {errors}"
 msgstr "Błędy: {errors}"
+
+#. TRANSLATORS: error of a map install or update, in the window and on the command line. To
+#. activate a map: to ask Garmin's server for the file that unlocks it on this device;
+#. {error}: the name of the request and what went wrong, e.g. "Map activation: server
+#. error (HTTP 500)"; "what was downloaded": the files of the map on this computer
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Garmin's server did not activate the map ({error}). Nothing on the device "
+"was changed, and what was downloaded is kept. Try again later."
+msgstr ""
+"Serwer Garmina nie aktywował mapy ({error}). Na urządzeniu nic się nie "
+"zmieniło, a to, co pobrano, zostaje. Spróbuj ponownie później."
 
 #. TRANSLATORS: map status (`openexpress maps`): the device hides the folder of the
 #. map's files from MTP

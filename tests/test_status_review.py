@@ -32,12 +32,16 @@ import pytest
 from conftest import DEVICE_XML
 from fakes import (
     REGION_COMPONENT,
+    MapServer,
     descendants,
     drawn_node,
     gtk_complaints,
     iterate,
+    listed_files,
     make_client,
     map_entry,
+    map_pauses,
+    offered_map,
     offered_update,
     on_screen,
     program_style,
@@ -771,6 +775,9 @@ def test_the_page_chosen_while_another_task_runs(review, shape, width, language)
         r.shape = shape
         s = plug(r, shape)
         sec = r.win.sections["status"]
+        # As the user starts one: once the window's own work after the opening is done, with no
+        # turn of the loop between.
+        assert turn_until(lambda: not r.win.busy, 30), "the window not free for another task"
         r.win.run_task("Syncing…", lambda: gate.wait(10), lambda _result: None)
         wait(lambda: r.win.busy, "the task")
         r.win.select_section("status")
@@ -2212,9 +2219,9 @@ def test_an_answer_kept_from_half_an_hour_ago_says_when_it_was_checked(review, c
             assert narrowest <= NARROWEST, f"the window needs {narrowest} px"
 
 
-def test_check_again_takes_the_age_away(review, clock, monkeypatch):
-    """Check Again on the Maps page asks the server anew: the maps say no age, on the page and
-    in the row of the device page; the updates, not asked anew, still say theirs."""
+def test_check_again_keeps_the_age_of_the_maps(review, clock, monkeypatch):
+    """Check Again on the Maps page reads the device anew and not Garmin's answer, kept for an
+    hour: the maps still say when it came, on the page and in the row of the device page."""
     from gi.repository import Gtk
 
     from openexpress.gui.words import checked_text
@@ -2234,5 +2241,303 @@ def test_check_again_takes_the_age_away(review, clock, monkeypatch):
     wait(lambda: r.win.maps_cache is not before and not r.win.busy
          and sec.stack.get_visible_child_name() == "content", "the maps checked again")
     software, maps = _states(r)
-    assert _rows(r) == (checked_text(software, asked, clock.current), maps)
-    assert _maps_page(r) == ("", _maps_use(), "")
+    assert _rows(r) == (checked_text(software, asked, clock.current),
+                        checked_text(maps, asked, clock.current))
+    assert _maps_page(r) == (_age(asked, clock.current), _maps_use(), "")
+
+
+# --- the Maps page with Garmin's map service behind it -----------------------------------------
+
+# The files of a made-up map in two versions, as a watch has them: other names and the same part
+# number but for its end, which goes up with the version (the image first).
+NORTH = "Made-up North"
+NORTH_OLD = [("Garmin/D9001019A.img", "006-D9001-19", b"old image " * 300),
+             ("Garmin/D9001019B.typ", "006-D9002-19", b"old names " * 20)]
+NORTH_NEW = [("Garmin/D9001020A.img", "006-D9001-20", b"new image " * 500),
+             ("Garmin/D9001020B.typ", "006-D9002-20", b"new names " * 30)]
+
+
+def _north_update() -> dict:
+    """Garmin's new version of the map North, on the device in its old one."""
+    return offered_map(NORTH, NORTH_NEW, state=1, remove=[path for path, _part, _b in NORTH_OLD])
+
+
+def _watch_with_maps(r, server, files=(), listed=()):
+    """The made-up watch plugged in and opened, `files` (path, part number, bytes) on it, those of
+    `listed` in its GarminDevice.xml, its client asking `server` (fakes.MapServer)."""
+    from openexpress.settings import Consumer
+
+    shape = SHAPES["watch"]
+    root = r.root / "maps-asked"
+    if not root.exists():
+        make_device(root, shape)
+        for path, _part, data in files:
+            (root / path).write_bytes(data)
+        xml_with(root, listed_files(*listed), folder="Garmin")
+    s = session_of(root, shape)
+    s.client.http = server
+    s.client.consumer = Consumer("made-up-key", "made-up-secret", "madeupsalt")
+    r.plugged["now"] = s
+    r.win.refresh_device()
+    wait(lambda: r.win.session is s and not r.win.busy, "the watch opened")
+    return s
+
+
+def _maps_shown(r) -> dict[str, dict[str, tuple[str, list]]]:
+    """The Maps page chosen as the user chooses it, read to its end: the rows of each of its
+    groups by their titles, each with its subtitle and its buttons."""
+    from gi.repository import Adw, Gtk
+
+    sec = r.win.sections["maps"]
+    r.win.select_section("maps")
+    wait(lambda: sec.loaded and not r.win.busy
+         and sec.stack.get_visible_child_name() == "content", "the page Maps")
+    return {g.get_title(): {row.get_title(): (row.get_subtitle() or "", [
+        b for b in descendants(row) if isinstance(b, Gtk.Button)])
+        for row in descendants(g) if isinstance(row, Adw.ActionRow)} for g in sec.groups}
+
+
+def _buttons_of(row) -> list[str]:
+    """What the buttons of a row of _maps_shown say: their label, else their tooltip."""
+    return [b.get_label() or b.get_tooltip_text() for b in row[1]]
+
+
+def _install_map(r, name: str, label: str) -> None:
+    """The button `label` (Install, Update) of the map `name` clicked and its question accepted,
+    the install run to its end and the page read again after it."""
+    from openexpress.i18n import _
+
+    (button,) = [b for rows in _maps_shown(r).values() for title, row in rows.items()
+                 if title == name for b in row[1] if b.get_label() == _(label)]
+    asked, before = len(r.asked), r.win.maps_cache
+    button.emit("clicked")
+    wait(lambda: len(r.asked) > asked, "the question")
+    dialog = r.asked[-1]
+    assert turn_until(lambda: dialog.get_mapped() and dialog.get_response_enabled("ok"), 30), (
+        "the answer not available")
+    _click_answer(dialog, "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+
+
+def test_an_update_of_a_map_is_activated_under_garmin_express_s_names(review):
+    """Update clicked: the activation names the map in the three fields Garmin Express sends."""
+    server = MapServer([_north_update()]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, NORTH_OLD)
+    _install_map(r, NORTH, "Update")
+    (body,) = server.activated
+    assert body["installedMaps"] == [{"regionPartNumber": "region of Made-up North",
+                                      "mapImagePartNumber": "006-D9001-20",
+                                      "activationRequestCode": "code of Made-up North"}]
+    for path, _part, data in NORTH_NEW:
+        assert (s.storage.root / path).read_bytes() == data
+
+
+def _north_old_catalog() -> dict:
+    """The map North as Garmin's older catalog lists it: its old version, on the device."""
+    old = offered_map(NORTH, NORTH_OLD, state=1, version=(2026, 11))
+    old["isReinstall"] = True
+    return old
+
+
+def _said(shown) -> dict:
+    """The rows _maps_shown gives, by what they say: their subtitle and their buttons."""
+    return {group: {title: (row[0], _buttons_of(row)) for title, row in rows.items()}
+            for group, rows in shown.items()}
+
+
+def _check_again(r) -> None:
+    """Check Again on the Maps page clicked, the page read again."""
+    from gi.repository import Gtk
+
+    (again,) = [w for w in descendants(r.win.sections["maps"].stack)
+                if isinstance(w, Gtk.Button) and w.get_label() == "Check Again"]
+    before = r.win.maps_cache
+    again.emit("clicked")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the maps read again")
+
+
+def _close_error(r, heading: str) -> str:
+    """The error `heading` the window shows closed, as the user closes it; what it says."""
+    dialog = r.win.get_visible_dialog()
+    assert dialog is not None and dialog.get_heading() == heading
+    said = dialog.get_body()
+    dialog.close()
+    wait(lambda: r.win.get_visible_dialog() is None, "the error closed")
+    return said
+
+
+def test_the_list_of_maps_stands_still_at_refresh_and_check_again(review):
+    """Garmin's server answers from two catalogs by turns; the update its first answer offers
+    stays on the page after Refresh and after Check Again: nothing is asked for an hour."""
+    server = MapServer(*[[_north_update()], [_north_old_catalog()]] * 4)
+    r = review("en", WIDE)
+    _watch_with_maps(r, server, NORTH_OLD)
+    first = _said(_maps_shown(r))
+    assert "2026.20 available" in first["On the Device"][NORTH][0]
+    assert "Update" in first["On the Device"][NORTH][1]
+    for _time in range(2):
+        s = session_of(r.root / "maps-asked", SHAPES["watch"])  # detected anew
+        s.client.http, s.client.consumer = server, r.win.session.client.consumer
+        r.plugged["now"] = s
+        r.win.lookup_action("refresh").activate(None)
+        wait(lambda s=s: r.win.session is s and not r.win.busy, "the watch opened again")
+        assert _said(_maps_shown(r)) == first
+        _check_again(r)
+        assert _said(_maps_shown(r)) == first
+    assert server.asked == ["maps"]
+
+
+def test_an_activation_is_tried_again_while_the_bar_waits(review, monkeypatch):
+    """Update clicked, the activation answered by HTTP 500 twice: the map is installed all the
+    same, and the bar moves meanwhile (a wait of the server's, progress.Waiting), said once."""
+    from openexpress.progress import Waiting
+
+    pauses = map_pauses(monkeypatch)
+    server = MapServer([_north_update()], activations=[500, 500, None]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    s = _watch_with_maps(r, server, NORTH_OLD)
+    told, progress = [], r.win.progress
+    r.win.progress = lambda message: (told.append(message), progress(message))
+    _install_map(r, NORTH, "Update")
+    assert len(server.activated) == 3 and pauses == [5, 5]
+    assert r.win.get_visible_dialog() is None
+    for path, _part, data in NORTH_NEW:
+        assert (s.storage.root / path).read_bytes() == data
+    waits = [m for m in told if m == "Activating the map on the Garmin server…"]
+    assert len(waits) == 1 and isinstance(waits[0], Waiting)
+
+
+def test_the_bar_says_the_download_the_activation_the_download_and_the_copy(review):
+    """Install clicked: the map is activated once its first file is here, before the others, so
+    an activation that fails is known before gigabytes are downloaded; the device comes last."""
+    from openexpress.progress import Step
+
+    server = MapServer([offered_map(NORTH, NORTH_NEW)]).holds(*NORTH_NEW)
+    r = review("en", WIDE)
+    _watch_with_maps(r, server)
+    told, progress = [], r.win.progress
+    r.win.progress = lambda message: (told.append(
+        message.head if isinstance(message, Step) else str(message)), progress(message))
+    _install_map(r, NORTH, "Install")
+    assert [m for n, m in enumerate(told) if n == 0 or told[n - 1] != m] == [
+        "Downloading Made-up North", "Activating the map on the Garmin server…",
+        "Downloading Made-up North", "Copying Made-up North to the device"]
+    assert server.asked == ["maps", "get D9001020B.typ", "activate", "get D9001020A.img"]
+
+
+# What the window says of a map Garmin's server did not activate, in English and Polish.
+NOT_ACTIVATED = {
+    "en": ("Map Not Installed", (
+        "Garmin's server did not activate the map (Map activation: server error (HTTP 500)). "
+        "Nothing on the device was changed, and what was downloaded is kept. Try again later.")),
+    "pl": ("Nie zainstalowano mapy", (
+        "Serwer Garmina nie aktywował mapy (Aktywacja mapy: błąd serwera (HTTP 500)). Na "
+        "urządzeniu nic się nie zmieniło, a\u00a0to, co pobrano, zostaje. Spróbuj ponownie "
+        "później.")),
+}
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_a_map_whose_activation_failed_is_still_offered(review, monkeypatch, language, width):
+    """Update clicked and the activation answered by HTTP 500: the error says that the device was
+    not changed; once it is closed, the map is still on the page with its update and its button,
+    though the server's next answer would come from the catalog without it. Pictures: shape
+    "activation" in the review."""
+    server = MapServer([_north_update()], [_north_old_catalog()], activations=[500]).holds(
+        *NORTH_NEW)
+    pauses = map_pauses(monkeypatch)
+    r = review(language, width)
+    r.shape = "activation"
+    _watch_with_maps(r, server, NORTH_OLD)
+    first = _said(_maps_shown(r))
+    _install_map(r, NORTH, "Update")
+    heading, said = NOT_ACTIVATED[language]
+    shot(r, "failed")
+    assert _close_error(r, heading) == said
+    assert len(server.activated) == 4 and pauses == [5, 5, 5]
+    assert [a for a in server.asked if a.startswith("get ")] == ["get D9001020B.typ"]
+    assert _said(_maps_shown(r)) == first
+    assert server.asked.count("maps") == 1
+
+
+def test_the_window_opened_again_shows_the_answer_kept_on_disk(review, clock, tmp_path):
+    """The window closed and started again: within the hour the maps are those of the answer on
+    disk; after it the server is asked once."""
+    from openexpress import answers
+
+    server = MapServer([_north_update()], [_north_old_catalog()])
+    asked = []
+    for minutes in (0, 30, 31):
+        clock.current += timedelta(minutes=minutes)
+        answers.ANSWERS.clear()  # another process: what is in memory is gone
+        answers.ANSWERS.disk = answers.Disk(tmp_path / "answers")
+        r = review("en", WIDE)
+        _watch_with_maps(r, server, NORTH_OLD)
+        row = _said(_maps_shown(r))["On the Device"][NORTH]
+        asked.append((server.asked.count("maps"), "Update" in row[1]))
+        unplug(r)
+    assert asked == [(1, True), (1, True), (2, False)]
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_a_map_newer_than_the_older_catalog_knows_stays_on_the_device(review, tmp_path, language,
+                                                                      width):
+    """The watch has North in the version of Garmin's newer catalog and the older one answers,
+    which calls it not installed: it stays in On the Device as newer than the version Garmin
+    offers, without a button (no Install of the older version beside it, no Remove that knows only
+    the old names), it is not among the maps to download, and Maps use counts its files. The same
+    from the answer on disk, the window opened again. Pictures: shape "older-catalog" in the
+    review."""
+    from openexpress import answers
+    from openexpress.i18n import _, human_size
+
+    server = MapServer([offered_map(NORTH, NORTH_OLD, version=(2026, 11)),
+                        offered_map("Made-up East", [("Garmin/D9005019A.img", "006-D9005-19",
+                                                      b"east image")], version=(2026, 11))])
+    answers.ANSWERS.disk = answers.Disk(tmp_path / "answers")
+    for opened in ("asked", "from-disk"):
+        answers.ANSWERS.clear()  # the second time: another process
+        r = review(language, width)
+        r.shape = "older-catalog"
+        _watch_with_maps(r, server, NORTH_NEW, listed=NORTH_NEW)
+        shown = _said(_maps_shown(r))
+        shot(r, opened)
+        newer = _("newer than version {version} Garmin offers").format(version="2026.11")
+        if language == "en":
+            assert newer == "newer than version 2026.11 Garmin offers"
+        assert shown[_("On the Device")][NORTH] == (f"TopoActive\u00a0· {newer}", [])
+        assert list(shown[_("Available")]) == ["Made-up East"]
+        used = human_size(sum(len(data) for _path, _part, data in NORTH_NEW))
+        assert _("Maps use {size}").format(size=used) in [
+            said for said, _buttons in shown[_("On the Device")].values()]
+        unplug(r)
+    assert server.asked == ["maps"]
+
+
+@pytest.mark.parametrize("label", ["Install", "Update"])
+def test_a_map_installed_leaves_the_file_shared_with_a_map_newer_on_the_device(review, label):
+    """North in the version of Garmin's newer catalog, the older one answering; another map,
+    installed or updated on the page, has a file in common with it, which the answer knows only
+    in its older version: the newer one stays, and the other map waits for the unplugging."""
+    shared = ("Garmin/DA900000.sid", "006-DA900-00", b"shared " * 40)
+    newer = (*shared[:2], b"shared, newer " * 30)
+    africa = "TopoActive North Africa"
+    image = ("Garmin/D9014019A.img", "006-D9014-19", b"africa image " * 60)
+    older = ("Garmin/D9014018A.img", "006-D9014-18", b"africa " * 50)
+    update = label == "Update"
+    server = MapServer([
+        offered_map(NORTH, [*NORTH_OLD, shared], version=(2026, 11)),
+        offered_map(africa, [image, shared], state=int(update), version=(2026, 11),
+                    remove=[older[0], shared[0]] if update else [])]).holds(image, shared)
+    r = review("en", WIDE)
+    there = [*NORTH_NEW, newer]
+    s = _watch_with_maps(r, server, [*there, older] if update else there, listed=there)
+    _install_map(r, africa, label)
+    for path, _part, data in [*there, image]:
+        assert (s.storage.root / path).read_bytes() == data
+    assert not (s.storage.root / older[0]).exists()
+    assert _said(_maps_shown(r))["On the Device"][africa][0].endswith(
+        "will be loaded after the device is unplugged")

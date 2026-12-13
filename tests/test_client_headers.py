@@ -18,6 +18,7 @@ from openexpress.device.xmldevice import parse
 from openexpress.settings import Consumer, Settings, language_tag
 
 UNIT = 1234567890  # the Id of DEVICE_XML
+EXPRESS = "8.0.1.0"  # the version of Garmin Express the requests carry
 OURS = f"openexpress/{openexpress.__version__} (Linux)"
 
 
@@ -56,6 +57,7 @@ def test_requests_to_the_update_and_map_service_carry_no_client_id(sent):
         assert "x-garmin-client-id" not in h, url
         assert h["garmin-client-localecode"] == h["accept-language"] == "de-DE", url
         assert h["garmin-client-name"] == "express" and h["user-agent"] == OURS
+        assert h["garmin-client-version"] == EXPRESS, url
 
 
 def test_requests_to_garmin_connect_and_the_store_carry_the_client_id(sent):
@@ -67,6 +69,7 @@ def test_requests_to_garmin_connect_and_the_store_carry_the_client_id(sent):
     store_url, store = to_store.url, to_store.headers
     assert connect_url.startswith("https://connectapi.garmin.com/")
     assert connect["x-garmin-client-id"] == "EXPRESS" and connect["garmin-client-name"] == "express"
+    assert connect["garmin-client-version"] == EXPRESS
     assert "garmin-client-localecode" not in connect and "accept-language" not in connect
     assert store_url.startswith("https://services.garmin.com/")
     assert store["x-garmin-client-id"] == "EXPRESS" and store["user-agent"] == OURS
@@ -124,6 +127,7 @@ def test_the_store_an_upload_and_a_download_carry_no_session_id(sent, tmp_path):
     hosts = [r.url.split("/")[2] for r in sent]
     assert set(hosts) == {"services.garmin.com", "connectapi.garmin.com", "download.garmin.com"}
     assert _session_ids(sent) == [None] * len(sent)
+    assert not [r.url for r in sent if "garmin-client-version" in r.headers]
 
 
 def test_a_command_sends_its_two_session_ids(device_root, xdg, monkeypatch, capsys):
@@ -148,3 +152,62 @@ def test_a_command_sends_its_two_session_ids(device_root, xdg, monkeypatch, caps
     assert "Authorization" not in omt[0] and "Authorization" in connect[0]
     ids = omt[0]["Garmin-Client-SessionId"], connect[0]["Garmin-Client-SessionId"]
     assert all(ids) and ids[0] != ids[1]
+
+
+# --- the version of Garmin Express, and the settings ---------------------------------------------
+
+
+def _version_sent(sent, device_root) -> str:
+    """The version `openexpress maps` sends, as a command of its own: its answer is no list of
+    maps here, only its request counts."""
+    from openexpress import answers, cli
+
+    sent.clear()
+    answers.ANSWERS.clear()
+    cli.main(["--path", str(device_root), "cache", "--clear", "--only", "answers", "--apply"])
+    cli.main(["--path", str(device_root), "maps"])
+    (request,) = sent
+    return request.headers["garmin-client-version"]
+
+
+def _kept() -> dict:
+    import json
+
+    from openexpress import paths
+
+    return json.loads(paths.settings_file().read_text())
+
+
+def test_settings_of_an_earlier_release_send_the_version_of_today(sent, device_root, capsys):
+    """Earlier releases wrote their version into settings.json at the first start: that is no
+    choice of the user's, and it goes once the settings are written."""
+    from fakes import SETTINGS_BEFORE_THE_JOURNAL, settings_before_the_journal
+
+    settings_before_the_journal()
+    assert _version_sent(sent, device_root) == EXPRESS
+    Settings.load().save()
+    assert _kept() == {name: value for name, value in SETTINGS_BEFORE_THE_JOURNAL.items()
+                       if name != "client_version"}
+    assert _version_sent(sent, device_root) == EXPRESS
+
+
+def test_a_version_the_user_wrote_is_sent_and_kept(sent, device_root, capsys):
+    import json
+
+    from openexpress import paths
+
+    Settings.load()
+    paths.settings_file().write_text(json.dumps({**_kept(), "client_version": "7.30.0.0"}))
+    assert _version_sent(sent, device_root) == "7.30.0.0"
+    Settings.load().save()
+    assert _kept()["client_version"] == "7.30.0.0"
+    assert _version_sent(sent, device_root) == "7.30.0.0"
+
+
+def test_a_first_start_sends_the_version_and_does_not_write_it(sent, device_root, capsys):
+    """Not written: the next change of it holds for every user at once."""
+    from openexpress import paths
+
+    assert not paths.settings_file().exists()
+    assert _version_sent(sent, device_root) == EXPRESS
+    assert _kept()["client_guid"] and "client_version" not in _kept()
