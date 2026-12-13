@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: openexpress 0.10.4\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-12 23:47+0100\n"
-"PO-Revision-Date: 2026-12-12 05:33+0000\n"
+"PO-Revision-Date: 2026-12-13 10:54+0000\n"
 "Last-Translator: Tomasz Bojanowski "
 "<tbojanowski@users.noreply.hosted.weblate.org>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/openexpress/"
@@ -13205,6 +13205,8 @@ msgid ""
 "Garmin's server did not activate the map ({error}). Nothing on the device "
 "was changed, and what was downloaded is kept. Try again later."
 msgstr ""
+"Le serveur de Garmin n’a pas activé la carte ({error}). Rien n’a été modifié "
+"sur l’appareil, et ce qui a été téléchargé est conservé. Réessayez plus tard."
 
 #. TRANSLATORS: map status (`openexpress maps`): the device hides the folder of the
 #. map's files from MTP
