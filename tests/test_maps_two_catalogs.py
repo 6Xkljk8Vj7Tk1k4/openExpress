@@ -4,12 +4,13 @@ as Garmin Express does; and a map on the device in the version of the newer cata
 older one does not know, is told by its part number in GarminDevice.xml, and the files it shares
 with other maps stay. On a made-up watch in a folder, with a made-up map service
 (fakes.MapServer). Every file, part number and size is made up."""
+import re
 from datetime import timedelta
 
 import pytest
 from fakes import MapServer, listed_files, offered_map, xml_with
 
-from openexpress import answers
+from openexpress import answers, applog
 from openexpress.cli import main
 
 NORTH = "Made-up North"
@@ -292,3 +293,52 @@ def test_a_shared_file_is_left_when_the_files_on_the_device_could_not_be_listed(
     monkeypatch.setattr(maps, "mark_waiting", marked)
     europe_newer("install", AFRICA, "--apply")
     _africa_there_and_the_newer_file_kept(europe_newer.garmin)
+
+
+# --- the files named in the log ------------------------------------------------------------------
+
+TERRAIN = ("Garmin/D9005011A.img", "006-D9005-11", b"terrain of two maps " * 8)
+OLD_UNLOCK = "Garmin/D9001019A.gma"
+
+
+def _file_lines(caplog) -> list[str]:
+    """What the log file says of the files of a map, as its filter leaves it."""
+    return [applog.redact(r.getMessage()) for r in caplog.records
+            if r.name == "openexpress.maps" and r.levelname == "INFO"
+            and re.search(r"old file removed|list of old files|left on the device",
+                          r.getMessage())]
+
+
+@pytest.mark.parametrize("command", [("update",), ("install", NORTH)], ids=["update", "install"])
+def test_the_log_names_the_old_files_removed_and_those_left_with_the_reason(
+        asked, device_root, caplog, command):
+    """Of the files Garmin's server lists to remove: the older map's own go; one that another map
+    uses, one of the new version and one that is both stay. One the device does not have is
+    neither."""
+    _put(device_root, *OLD, TERRAIN, TYPES, SHARED, (OLD_UNLOCK, "", b"old unlock"))
+    north = offered_map(NORTH, [*NEW, TYPES, SHARED], state=1, remove=[
+        OLD[0][0], OLD_UNLOCK, TERRAIN[0], TYPES[0], SHARED[0], "Garmin/D9001018A.img"])
+    south = offered_map(SOUTH, [*SOUTH_FILES, TERRAIN], state=1)
+    south["isReinstall"] = True
+    _put(device_root, SOUTH_FILES[0])
+    with caplog.at_level("INFO", logger="openexpress.maps"):
+        assert asked([north, south], *command, "--apply", holds=[*NEW, TERRAIN]) == 0
+    assert _file_lines(caplog) == [
+        ("map install: on Garmin's list of old files, not removed: "
+         f"D9005_011A.img (shared with {SOUTH}), "
+         "D9001_020B.typ (in the new version), "
+         f"DA900000.sid (shared with {SOUTH}, in the new version)"),
+        "map install: old file removed: D9001_019A.img",
+        "map install: old file removed: D9001_019A.gma"]
+    garmin = device_root / "GARMIN"
+    assert not (garmin / "D9001019A.img").exists() and (garmin / "D9005011A.img").exists()
+
+
+def test_the_log_names_a_file_left_for_a_map_newer_on_the_device(asked, device_root, caplog):
+    _put(device_root, *NEW, TERRAIN)
+    xml_with(device_root, listed_files(*NEW, TERRAIN))
+    south = offered_map(SOUTH, [SOUTH_FILES[0], TERRAIN], version=(2026, 11))
+    with caplog.at_level("INFO", logger="openexpress.maps"):
+        assert asked([*_older_catalog(TERRAIN), south], "install", SOUTH, "--apply") == 0
+    assert _file_lines(caplog) == [
+        "map install: left on the device, shared with a map newer there: d9005_011a.img"]

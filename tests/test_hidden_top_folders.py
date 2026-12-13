@@ -2320,6 +2320,21 @@ def test_the_trial_leaves_the_file_shared_with_a_map_newer_on_the_device(navigat
     assert m.waiting == maps.WAIT_INSTALL
 
 
+def test_the_trial_names_the_old_file_removed_and_the_one_left_in_the_log(navigator, map_downloads,
+                                                                           caplog):
+    from openexpress import applog
+
+    storage = OverUsb(navigator, trial_navigator())
+    found = _trial_maps(storage)
+    with caplog.at_level("INFO", logger="openexpress"):
+        _install_trial(storage, found)
+    lines = [applog.redact(line) for line in caplog.messages]
+    size = applog.size(len(MAP_FILE))
+    assert f"hidden folders: the old D0000_001A.img ({size}) deleted" in lines
+    assert ("map install: on Garmin's list of old files, not removed: "
+            "Shared.img (shared with Made-up Other Map)") in lines
+
+
 def test_the_trial_logs_the_time_of_each_copy_and_check_apart(navigator, map_downloads, caplog):
     import logging
 

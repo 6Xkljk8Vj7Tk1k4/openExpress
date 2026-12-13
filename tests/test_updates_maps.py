@@ -349,7 +349,7 @@ def test_the_log_names_the_start_of_the_unlock_md5(server, device_root, xdg, cap
     with caplog.at_level("INFO", logger="openexpress.maps"):
         maps.install(east, all_maps, LocalStorage(device_root), unlock_e2)
     h = hashlib.md5(b"UNLOCK").hexdigest()[:8]
-    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("map install:"))
+    (line,) = [m for m in caplog.messages if m.startswith(f"map install: {east.name} ")]
     assert line.endswith(f"1 unlock files (md5 {h[:4]}_{h[4:]})")
     assert applog.redact(line) == line  # the log filter leaves it readable
 

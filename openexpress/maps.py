@@ -1146,6 +1146,22 @@ def removal_list(maps: list[UniversalMap], target: UniversalMap, rewriting: bool
     return [p for p in target.files_to_remove if p.casefold() not in keep | new]
 
 
+def _log_old_kept(m: UniversalMap, maps: list[UniversalMap]) -> None:
+    """Names in the log the files on the device that Garmin's server lists to remove for `m` and
+    an install does not remove (removal_list), each with the reason: without them a file no map
+    uses any more cannot be told from one the server never listed."""
+    removing = set(removal_list(maps, m, rewriting=True))
+    new = {f.device_path.casefold() for f in m.files}
+    kept = []
+    for p in on_the_device(m, [p for p in m.files_to_remove if p not in removing]):
+        users = _users(maps, m, p)
+        why = ([f"shared with {', '.join(users)}"] if users else []) + (
+            ["in the new version"] if p.casefold() in new else [])
+        kept.append(f"{applog.map_file(p)} ({', '.join(why)})")
+    if kept:
+        log.info("map install: on Garmin's list of old files, not removed: %s", ", ".join(kept))
+
+
 class SpacePlan(NamedTuple):
     """An install's space on the device, and the old files it removes."""
     needed: int  # free while it writes
@@ -1213,8 +1229,8 @@ def _install(
         raise MapError(cannot_install_message(m))
     removing = removal_list(all_maps, m, rewriting=True)
     if m.hidden_folder is not None:
-        return _install_hidden(m, removing, storage, activate, session, progress, url_salt,
-                               sleep)
+        return _install_hidden(m, all_maps, removing, storage, activate, session, progress,
+                               url_salt, sleep)
     plan = space_plan(storage, m, removing)
     storage.require_space(plan.needed, SPACE_MARGIN, error=MapError)
     removing = plan.old  # Garmin's list may name old files the device does not have
@@ -1236,13 +1252,14 @@ def _install(
 def _write_all(m, all_maps, storage, removing, files, local, unlocks, progress, say, sleep,
                report: MapReport) -> None:
     """The old files of `m` removed, its files written and checked, then its unlock files."""
+    _log_old_kept(m, all_maps)
     for n, p in enumerate(removing, 1):
         # TRANSLATORS: a step of a map install: files of an older version or of maps it
         # replaces ("Removing old map files · 2 of 5")
         say(Step(_("Removing old map files"), n, len(removing)))
-        log.debug("map install: removing %s", p)
         if storage.delete(p):  # one gone since the space was read is not counted
             report.removed.append(p)
+            log.info("map install: old file removed: %s", applog.map_file(p))
     shared = protected_files(all_maps, m)
     copying, checking = copying_text(m.name), checking_text(m.name)
     copy_total = sum(f.size or 0 for f in files)
@@ -1277,7 +1294,7 @@ def _download_and_activate(m: UniversalMap, session, progress, url_salt: str | N
     download that stops never leaves it without the map."""
     if m.left:
         log.info("map install: left on the device, shared with a map newer there: %s",
-                 ", ".join(sorted(posixpath.basename(p) for p in m.left)))
+                 ", ".join(sorted(applog.map_file(p) for p in m.left)))
     local: dict[str, Path] = {}
     unlocks: list[tuple[str, str]] | None = None
     # The map as a whole, by its name: the files are the server's and the device's own.
@@ -1345,8 +1362,8 @@ def _activation(m: UniversalMap, activate, say, sleep: Callable[[float], None],
     return unlocks
 
 
-def _install_hidden(m: UniversalMap, removing: list[str], storage: Storage, activate,
-                    session, progress, url_salt: str | None,
+def _install_hidden(m: UniversalMap, all_maps: list[UniversalMap], removing: list[str],
+                    storage: Storage, activate, session, progress, url_salt: str | None,
                     sleep: Callable[[float], None]) -> MapReport:
     """The trial: a map into a folder the device hides, read through openExpress's own session.
     Nothing on the device changes until every file is downloaded and checked and the map is
@@ -1369,6 +1386,7 @@ def _install_hidden(m: UniversalMap, removing: list[str], storage: Storage, acti
                                             strict=True)
     files = [hidden_folders.FileToWrite(f.device_path, local[f.device_path], f.size, f.md5)
              for f in write_order(m)]
+    _log_old_kept(m, all_maps)
     try:
         done = hidden_folders.write_map(
             storage, m.name, removing, files,
