@@ -106,6 +106,24 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.18.0" date="2026-12-14">
+      <description translate="no">
+        <p>The Maps page now shows files left over from older maps and removes them when you ask.</p>
+        <ul>
+          <li><em>Old map files.</em> Some maps share a file, and after an update the old one could stay on the device
+          with no map using it, taking up gigabytes. The Maps page now shows such files in the row “Old Map Files”.
+          Its trash can names them and asks before it removes them; they cannot be downloaded again. On the command
+          line, openexpress maps cleanup lists them, and removes them with --apply.</li>
+          <li><em>Updating maps.</em> An old file that several maps shared is now removed with the last map that needs
+          it, when Garmin's server lists it as old.</li>
+          <li><em>Garmin's older list.</em> Garmin's server sometimes answers from an older list of maps. A map newer
+          on the device than that list can now be removed, and a map missing from it stays on the page as “not on
+          Garmin's current list”.</li>
+          <li><em>Activating a map.</em> When Garmin's server refuses at first, the window says which try it is, and
+          shows a problem with the server only after the last one fails.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.17.6" date="2026-12-13">
       <description translate="no">
         <p>A maintenance release with a steadier list of maps, clearer words for updates of components and one fix on
