@@ -108,8 +108,13 @@
   <releases>
     <release version="0.17.6" date="2026-12-19">
       <description translate="no">
-        <p>A maintenance release with clearer words for updates of components and one fix on the command line.</p>
+        <p>A maintenance release with a steadier list of maps, clearer words for updates of components and one fix on
+        the command line.</p>
         <ul>
+          <li><em>Maps.</em> The list of maps no longer changes from one check to the next: Garmin's answer is kept for
+          an hour. A map newer on the device than the version Garmin offers is no longer offered in the older version. A
+          map is activated after its first file, with up to four tries, so a failed activation shows early: the device
+          is not changed, and the update stays on the page. openexpress maps update then goes on with the next map.</li>
           <li><em>Updates.</em> When the only updates are for components of the device, such as a map support file or a
           sensor's firmware, the window and openexpress status now say so: “Component update” instead of “Update
           available”. openexpress updates says how many offers it left out because the device has the same or a newer
