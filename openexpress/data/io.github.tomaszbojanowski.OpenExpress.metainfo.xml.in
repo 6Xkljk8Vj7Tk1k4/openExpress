@@ -106,7 +106,7 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.17.6" date="2026-12-19">
+    <release version="0.17.6" date="2026-12-13">
       <description translate="no">
         <p>A maintenance release with a steadier list of maps, clearer words for updates of components and one fix on
         the command line.</p>
