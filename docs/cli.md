@@ -33,6 +33,7 @@ the two are separate installations, see
 | `openexpress maps install NAME [--apply]` | install a map assigned to the device (download, activation, write) |
 | `openexpress maps install NAME --hidden-folder-trial [--apply]` | a trial: install a map whose files go to a folder the device hides from the file manager (a car navigator's `.System`), over a direct USB connection; see [Maps on a car navigator](guide.md#maps-on-a-car-navigator-a-trial) |
 | `openexpress maps update [--apply]`, `maps remove NAME [--apply]` | update and remove maps |
+| `openexpress maps cleanup [--apply]` | old map files that Garmin lists to remove and no map on the device uses: what they take, and their removal |
 | `openexpress maps add FILE.img [--name NAME] [--apply]` | copy a map of your own (e.g. made from OpenStreetMap data) to the device; never overwrites a file |
 | `openexpress maps remove --own NAME [--apply]` | remove a map of your own that was copied with `maps add` |
 | `openexpress apps [--builtin]` | Connect IQ apps on the device and in your Garmin account, available updates; `--builtin` also lists built-in activities |

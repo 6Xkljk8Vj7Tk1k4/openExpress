@@ -126,14 +126,15 @@ class MapsPage:
                 # Garmin gives), or a device without maps; the maps of your own do not depend
                 # on it (Garmin's list: none, so their names alone are kept apart).
                 return (None, ownmaps.overview(s.device, s.storage, []), (None, None),
-                        e.map_update_type, [], isinstance(e, mp.DeviceHasNoMaps), [])
+                        e.map_update_type, [], isinstance(e, mp.DeviceHasNoMaps), [], [])
             mp.mark_waiting(s.storage, result[0], s.device)  # written or removed, not taken in yet
             # The space too: asked of the device here, never as the page is drawn; and the
             # old files Garmin's cleanup rules would take (only shown in the questions).
+            outside = mp.unlisted(s.storage, s.device, result[0])
             return (result, ownmaps.overview(s.device, s.storage, result[0]),
                     (s.storage.free_space(), s.storage.capacity()), None,
                     mp.cleanup_plan(s.storage, s.device, result[0]), False,
-                    mp.unlisted(s.storage, s.device, result[0]))
+                    outside, mp.leftovers(s.storage, result[0], outside))
 
         def failed(_e):
             # The "Maps" row waited for this answer (show_device): it says the check failed.
@@ -147,7 +148,7 @@ class MapsPage:
             self.map_cleanup = r[4]  # for the questions before a map is installed or removed
             self.map_answer_at = came.get("at")
             self.show_maps(r[0], r[1], space=r[2], map_update_type=r[3], no_maps=r[5],
-                           unlisted=r[6])
+                           unlisted=r[6], old_files=r[7])
             # A device without maps: the page of information show_maps drew, not the content
             # (show_loaded shows what this names).
             return "info" if r[5] else None
@@ -156,12 +157,13 @@ class MapsPage:
 
     def show_maps(self, result, own=None, space=(None, None),
                   map_update_type: str | None = None, no_maps: bool = False,
-                  unlisted=()) -> None:
+                  unlisted=(), old_files=()) -> None:
         """`space`: the free space and the size of the device, read with the maps (none told:
         the page has no row of them); nothing is asked of the device here. Map updates not
         supported (`result` None): the map update type Garmin gives, if any, is named;
         `no_maps`: the device has none (maps.DeviceHasNoMaps), nothing to check again.
-        `unlisted`: the maps on the device the answer does not name (maps.unlisted)."""
+        `unlisted`: the maps on the device the answer does not name (maps.unlisted);
+        `old_files`: those no map there uses any more (maps.leftovers)."""
         from openexpress import maps as mp
 
         if self.session is None:
@@ -215,6 +217,17 @@ class MapsPage:
                 row.set_subtitle(_("Maps use {size}").format(size=human_size(used_by_maps)))
             row.add_suffix(Gtk.LevelBar(min_value=0, max_value=1, value=1 - free / total,
                                         valign=Gtk.Align.CENTER, width_request=120))
+            g.add(row)
+        if old_files:
+            # TRANSLATORS: title of a row of the Maps page: files of old map versions that stayed
+            # on the device and no map there uses any more
+            row = Adw.ActionRow(title=_("Old Map Files"))
+            # TRANSLATORS: subtitle of the row "Old Map Files"; {size}: all of them together
+            row.set_subtitle(_("{size}, not used by any map on the device").format(
+                size=human_size(sum(f.size for f in old_files))))
+            # TRANSLATORS: tooltip of the trash can of the row "Old Map Files"
+            row.add_suffix(self._trash(_("Remove Old Map Files"),
+                                       lambda: self.confirm_remove_old_files(old_files)))
             g.add(row)
         for m in installed:
             row = Adw.ActionRow(title=GLib.markup_escape_text(m.name),
@@ -572,6 +585,28 @@ class MapsPage:
                 # update
                 Answer("ok", _("Accept and Install"), install, look="suggested"))
 
+    def confirm_remove_old_files(self, files) -> None:
+        """The trash can of the row of old map files (maps.leftovers): asks, then removes those
+        that are still left behind by then."""
+        from openexpress import maps as mp
+
+        s = self.session
+
+        def remove():
+            self.run_task(
+                _("Removing…"),
+                writes_to_device(lambda: mp.remove_leftovers(
+                    s.storage, s.device, self.maps_cache, files, progress=self.progress)),
+                lambda removed: (self.toast(self._removed_files(len(removed))),
+                                 self.load_section("maps", force=True)),
+                # TRANSLATORS: title of an error: removing the old map files failed
+                read_again_after_failure(self, "maps"),
+                failed_title=_("Old Map Files Not Removed"))
+
+        # TRANSLATORS: heading of the question before old map files are removed
+        confirm(self, "map-old-files", _("Remove Old Map Files?"), _old_files_body(files),
+                Answer("ok", _("Remove"), remove, look="destructive"))
+
     def confirm_remove(self, m) -> None:
         from openexpress import maps as mp
 
@@ -590,6 +625,17 @@ class MapsPage:
                 _("These files will be removed from the device:") + "\n" + "\n".join(files)
                 + _cleanup_paragraph(self),
                 Answer("ok", _("Remove"), remove, look="destructive"))
+
+
+def _old_files_body(files) -> str:
+    """What the question before `files` (maps.leftovers) are removed says: each with its size."""
+    return "\n".join([
+        _("These files will be removed from the device:"),
+        *(f"{f.path} ({human_size(f.size)})" for f in files), "",
+        # TRANSLATORS: the question before old map files are removed, under their names: "them" and
+        # "they" are those files
+        _("Garmin's server lists them as old, and no map on the device needs them. They cannot be "
+          "downloaded again.")])
 
 
 def _cleanup_paragraph(win) -> str:

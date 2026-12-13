@@ -2625,6 +2625,88 @@ def test_a_map_newer_than_the_older_catalog_knows_is_removed_on_the_page(review)
         "will be removed after the device is unplugged")
 
 
+def _left_behind(r) -> tuple[list, types.SimpleNamespace]:
+    """The watch with a map up to date and two old files no map uses, which Garmin's server lists
+    to remove; its Maps page open. The files and the session."""
+    old = [("Garmin/D9005011A.img", "006-D9005-11", b"terrain " * 9000),
+           ("Garmin/D9006019A.img", "006-D9006-19", b"addresses " * 9000)]
+    north = _north_old_catalog()
+    north["filesToRemove"] += [{"fileName": path} for path, _part, _data in old]
+    server = MapServer([north], old_files=old)
+    return old, _watch_with_maps(r, server, [*NORTH_OLD, *old])
+
+
+@pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
+                         ids=["en-wide", "pl-360"])
+def test_the_old_map_files_are_removed_on_the_page_once_asked(review, language, width):
+    """Their row says what they take; its trash can asks, naming them; after Remove they are gone,
+    the space and Maps use are read anew and the row is no more. Pictures: shape "old-map-files"
+    in the review."""
+    from openexpress.i18n import _, human_size
+
+    r = review(language, width)
+    r.shape = "old-map-files"
+    old, s = _left_behind(r)
+    title, group = _("Old Map Files"), _("On the Device")
+    said, (trash,) = _maps_shown(r)[group][title]
+    assert said == _("{size}, not used by any map on the device").format(size=human_size(162_000))
+    assert trash.get_tooltip_text() == _("Remove Old Map Files")
+    shot(r, "row")
+    before = r.win.maps_cache
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    shot(r, "question")
+    dialog = r.asked[-1]
+    assert dialog.get_heading() == _("Remove Old Map Files?")
+    assert dialog.get_body() == "\n".join([
+        _("These files will be removed from the device:"),
+        *(f"{path} ({human_size(len(data))})" for path, _part, data in old), "",
+        _("Garmin's server lists them as old, and no map on the device needs them. They cannot be "
+          "downloaded again.")])
+    assert all((s.storage.root / path).exists() for path, _part, _data in old)
+    _click_answer(dialog, "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+    assert not any((s.storage.root / path).exists() for path, _part, _data in old)
+    rows = _said(_maps_shown(r))[group]
+    assert title not in rows and NORTH in rows
+    used = human_size(sum(len(data) for _path, _part, data in NORTH_OLD))
+    assert _("Maps use {size}").format(size=used) in [text for text, _buttons in rows.values()]
+
+
+def test_an_old_map_file_changed_since_the_question_stays(review):
+    """Checked again as it is removed: one of them is another file by then, and stays."""
+    r = review("en", WIDE)
+    old, s = _left_behind(r)
+    (trash,) = _maps_shown(r)["On the Device"]["Old Map Files"][1]
+    before = r.win.maps_cache
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    (s.storage.root / old[0][0]).write_bytes(b"another file")
+    _click_answer(r.asked[-1], "ok")
+    wait(lambda: r.win.maps_cache is not before and not r.win.busy, "the page read again")
+    assert [(s.storage.root / path).exists() for path, _part, _data in old] == [True, False]
+
+
+def test_old_map_files_that_cannot_be_removed_are_said(review, monkeypatch):
+    from openexpress.device.storage import DeviceError
+
+    r = review("en", WIDE)
+    old, s = _left_behind(r)
+    (trash,) = _maps_shown(r)["On the Device"]["Old Map Files"][1]
+
+    def refused(path):
+        raise DeviceError("made up")
+
+    monkeypatch.setattr(s.storage, "_delete", refused)
+    trash.emit("clicked")
+    wait(lambda: r.asked, "the question")
+    question = r.asked[-1]
+    _click_answer(question, "ok")
+    wait(lambda: r.win.get_visible_dialog() not in (None, question), "the error")
+    assert "made up" in _close_error(r, "Old Map Files Not Removed")
+    assert all((s.storage.root / path).exists() for path, _part, _data in old)
+
+
 @pytest.mark.parametrize("language, width", [("en", WIDE), ("pl", NARROWEST)],
                          ids=["en-wide", "pl-360"])
 def test_a_map_the_older_catalog_does_not_name_stays_on_the_page(review, language, width):

@@ -191,7 +191,8 @@ The map data is © OpenStreetMap contributors, under the Open Database License.
   satellite data files with Garmin's newer ones.
 - Files are deleted only when you ask for it, with the window's buttons or these commands:
   `maps install/update/remove` (old map files indicated by the server; of a map newer than the
-  server knows, its files as the device lists them), `maps remove --own`,
+  server knows, its files as the device lists them), `maps cleanup` (files of older map versions
+  that Garmin's server lists and no map on the device uses), `maps remove --own`,
   `music remove`, `apps remove`, `courses remove` and `diagnostics --free-space` (older memory
   dumps and the files of updates the device did not install; in the window **Free Up Space** →
   **Remove**, see [Device Status](guide.md#device-status)). On the command line this happens

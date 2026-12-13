@@ -107,6 +107,14 @@ class CleanupFile:
     size: int
 
 
+@dataclass(frozen=True)
+class OldFile:
+    """A file Garmin's server lists to remove apart from its maps (leftovers)."""
+
+    path: str
+    size: int
+
+
 @dataclass
 class MapFile:
     device_path: str
@@ -160,6 +168,8 @@ class UniversalMap:
     # The cleanup rules of the answer, for every map as Garmin Express keeps them (only
     # shown: cleanup_plan).
     cleanup_rules: tuple[CleanupRule, ...] = ()
+    # The files the answer lists to remove apart from its maps, for every map too (leftovers).
+    old_files: tuple[OldFile, ...] = ()
     # The size of each of its files on the device (also those a newer version removes, and, of a
     # map on the device, those GarminDevice.xml lists in another version), by its path in lower
     # case, as mark_waiting found them; None when they are not known (not
@@ -533,11 +543,14 @@ def _listed(response) -> list:
 def read_maps(response: dict) -> tuple[list[UniversalMap], int]:
     """The maps in the server's answer, and how many maps the answer listed: a map without
     anything to install is listed, but not read. Zero means the server has no maps for the
-    device. The cleanup rules of the answer go with every map."""
+    device. The cleanup rules of the answer, and the old files it lists apart from the maps, go
+    with every map."""
     maps = parse_maps(response)
     rules = _cleanup_rules(response)
+    old = tuple(OldFile(_device_path(f["filename"]), int(f.get("sizeinbytes") or 0))
+                for f in response.get("filestoremove") or [] if f.get("filename"))
     for m in maps:
-        m.cleanup_rules = rules
+        m.cleanup_rules, m.old_files = rules, old
     return maps, len(_listed(response))
 
 
@@ -1169,6 +1182,79 @@ def unlisted(storage: Storage, device, maps: list[UniversalMap]) -> list[Unliste
         log.info("maps: on the device, Garmin's answer does not name it: %s",
                  ", ".join(applog.map_file(u.path) for u in found))
     return found
+
+
+def _not_known(m: UniversalMap) -> bool:
+    """Whether `m`, on the device, is there in a version the answer does not know, or only in part,
+    or written or removed and not taken in yet, or its files were not read."""
+    return (m.state != 1 or m.waiting is not None or m.unseen or m.partly_written
+            or m.device_sizes is None)
+
+
+def leftovers(storage: Storage, maps: list[UniversalMap],
+              outside: list[UnlistedMap]) -> list[OldFile]:
+    """The old files maps shared that stayed on the device after the last of them was updated:
+    those Garmin's server lists to remove apart from its maps (Garmin Express reads that list and
+    does nothing with it), there in the size it says, that no map on the device needs. None while
+    a map there may use one unknown to the answer: one it does not know in its version there
+    (_not_known), one it does not name (`outside`, unlisted), or an image with an unlock file of
+    its own that is no map's. Only files of a kind and in a folder the answer's maps have."""
+    old = maps[0].old_files if maps else ()
+    if not old:
+        return []
+    on_device = [m for m in maps if m.listed or m.waiting]
+    unknown = [m.name for m in on_device if _not_known(m)] + [u.name for u in outside]
+    named = {p.casefold() for m in maps for p in m.all_paths}
+    folders = {posixpath.dirname(p) for p in named}
+    kinds = {posixpath.splitext(p)[1] for p in named} - {"", ".xml"}
+    needed = frozenset().union(*(m.needs for m in on_device))
+    there: dict[str, int | None] = {}  # what the folders of the maps' images hold
+    try:
+        for folder in sorted({posixpath.dirname(p) for p in named if p.endswith(".img")}
+                             | {posixpath.dirname(f.path).casefold() for f in old} & folders):
+            real = storage.resolve(folder, strict=True)
+            for e in [] if real is None else storage.listdir(real):
+                if not e.is_dir:
+                    there[f"{folder}/{e.name.casefold()}"] = e.size
+    except DeviceNotResponding:
+        raise
+    except DeviceError as e:
+        log.info("maps: the old files could not be checked (%s)", type(e).__name__)
+        return []
+    unknown += [applog.map_file(p) for p in sorted(there) if p.endswith(".img")
+                and posixpath.splitext(p)[0] + ".gma" in there and p not in needed]
+    found = [] if unknown else [
+        f for f in old if f.size and there.get(f.path.casefold()) == f.size
+        and posixpath.splitext(f.path.casefold())[1] in kinds
+        and f.path.casefold() not in needed]
+    if unknown:
+        said = (f"{len(old)} old files on Garmin's list, not offered: {unknown[0]} is not known in "
+                "its version on the device")
+    elif found:
+        said = "old files left behind: " + ", ".join(
+            f"{applog.map_file(f.path)} ({applog.size(f.size)})" for f in found)
+    else:
+        said = (f"{len(old)} old files on Garmin's list, none left behind (a map needs it, or it "
+                "is not there as listed)")
+    if not applog.unchanged("old map files", connection(storage), said):
+        log.info("maps: %s", said)
+    return found
+
+
+def remove_leftovers(storage: Storage, device, maps: list[UniversalMap], asked: list[OldFile],
+                     progress: Callable[[str], None] | None = None) -> list[str]:
+    """Removes the old files the user was `asked` about, those that are still left behind as the
+    device is now; the paths removed."""
+    say = say_to(progress)
+    now = leftovers(storage, maps, unlisted(storage, device, maps))
+    going = [f for f in asked if f in now]
+    removed = []
+    for n, f in enumerate(going, 1):
+        say(Step(_("Removing old map files"), n, len(going)))
+        if storage.delete(f.path):
+            removed.append(f.path)
+            log.info("maps: old file left behind removed: %s", applog.map_file(f.path))
+    return removed
 
 
 def hidden_needed(maps: list[UniversalMap]) -> list[str]:

@@ -2477,6 +2477,27 @@ def _maps_remove_own(args, dev, st, all_maps) -> int:
     return 0
 
 
+def _maps_cleanup(args, dev, st, all_maps) -> int:
+    from openexpress import maps as mp
+
+    old = mp.leftovers(st, all_maps, mp.unlisted(st, dev, all_maps))
+    if not old:
+        # TRANSLATORS: `openexpress maps cleanup` with nothing to do
+        print(_("No old map files to remove."))
+        return 0
+    print(_("Old files Garmin asks to remove:"))
+    for f in old:
+        print(f"  - {f.path}  ({human_size(f.size)})")
+    if not args.apply:
+        print(_("Dry run: nothing was changed. Add --apply."))
+        return 0
+    with _progress() as progress:
+        removed = mp.remove_leftovers(st, dev, all_maps, old, progress=progress)
+    print(ngettext("Removed {count} file.", "Removed {count} files.",
+                   len(removed)).format(count=len(removed)))
+    return 0
+
+
 def _incomplete_maps_text(count: int) -> str:
     """`maps update` leaves out the maps partly on the device: what to do with them."""
     return ngettext("{count} map is incomplete on the device; install it again with "
@@ -2529,13 +2550,20 @@ def cmd_maps(args) -> int:
                 print("    " + note)
             if m.hidden_folder is not None and not m.unseen:
                 print("    " + mp.read_only_text(m.hidden_folder))
-        for u in mp.unlisted(st, dev, all_maps):
+        outside = mp.unlisted(st, dev, all_maps)
+        for u in outside:
             print(f"  {u.name:48} {'':>9}  {human_size(u.size):>9}  {u.status}")
         if not args.all:
             n = len(offered) - len(on_device)
             print("\n" + ngettext("{count} more map is available (openexpress maps --all).",
                                   "{count} more maps are available (openexpress maps --all).",
                                   n).format(count=n))
+        old = mp.leftovers(st, all_maps, outside)
+        if old:
+            # TRANSLATORS: `openexpress maps`: files of old map versions that stayed on the device
+            # and no map there uses any more; {size}: all of them together; keep the command
+            print(_("Old map files no map on the device uses: {size} (openexpress maps cleanup)")
+                  .format(size=human_size(sum(f.size for f in old))))
         print(_("Free space on the device: {size}").format(size=human_size(st.free_space())))
         own = ownmaps.list_own(dev, st, all_maps)
         if own:
@@ -2546,6 +2574,9 @@ def cmd_maps(args) -> int:
                 title = o.title or _("(name not read)")
                 print(f"  {o.filename:48} {human_size(o.size):>9}  {title}")
         return 0
+
+    if args.maps_cmd == "cleanup":
+        return _maps_cleanup(args, dev, st, all_maps)
 
     if args.maps_cmd == "update":
         targets = [m for m in all_maps if m.update_available and m.hidden_folder is None
@@ -4153,6 +4184,10 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--own", action="store_true",
                    help=_("remove a map of your own that was copied with “maps add”"))
     m.add_argument("--apply", action="store_true", help=_("remove the map from the device"))
+    # TRANSLATORS: help of `openexpress maps cleanup` and of its --apply
+    cleanup_help = _("remove old map files that Garmin lists and no map on the device uses")
+    m = msub.add_parser("cleanup", help=cleanup_help)
+    m.add_argument("--apply", action="store_true", help=cleanup_help)
     m = msub.add_parser("add", help=_("copy a map of your own (.img) to the device"))
     m.add_argument("file", metavar="FILE", help=_("a Garmin map file (.img) on this computer"))
     m.add_argument("--name", help=_("the file name on the device (default: that of FILE)"))

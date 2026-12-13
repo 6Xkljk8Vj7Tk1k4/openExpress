@@ -543,6 +543,15 @@ def _map_remove(ctx):
     MainWindow.confirm_remove(_maps_window(ctx), types.SimpleNamespace(name="Made-up map"))
 
 
+def _map_old_files(ctx):
+    from openexpress import maps
+    from openexpress.gui.app import MainWindow
+
+    MainWindow.confirm_remove_old_files(_maps_window(ctx),
+                                        [maps.OldFile("Garmin/D9005011A.img", 1_290_000_000),
+                                         maps.OldFile("Garmin/D9006019A.img", 2_117_000_000)])
+
+
 def _music_copy(ctx):
     from pathlib import Path
 
@@ -760,6 +769,7 @@ OPENERS = {
     "first-sync": _first_sync, "forget-device": _forget_device, "own-map-add": _own_map_add,
     "course-add": _course_add, "course-remove": _course_remove,
     "own-map-remove": _own_map_remove, "map-install": _map_install, "map-remove": _map_remove,
+    "map-old-files": _map_old_files,
     "music-copy": _music_copy, "playlist-add": _playlist_add, "music-remove": _music_remove,
     "cache-clear": _cache_clear, "activity-journal-delete": _journal_delete,
     "update-install": _update_install, "update-install-all": _update_install_all,

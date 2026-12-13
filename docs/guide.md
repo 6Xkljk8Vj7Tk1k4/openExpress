@@ -298,6 +298,13 @@ Garmin's map service answers now and then from an older list, which may leave ou
 has. Such a map stays on the page and in `openexpress maps`, with its name and size, as *not on
 Garmin's current list*, and nothing can be done with it until the service names it again.
 
+Files of older map versions may have stayed on the device though no map there uses them any more (a
+terrain file several maps once shared). When Garmin's server lists them to remove, the page shows
+them in the row **Old Map Files** with what they take. Its trash can removes them once you say yes
+to a question that names them; nothing removes them by itself, and they cannot be downloaded again.
+The row is there only while Garmin's answer knows every map on the device in its version there. On
+the command line, `openexpress maps cleanup` lists them and removes them with `--apply`.
+
 Garmin's server sometimes refuses to activate a map at first: it is asked up to four times, and the
 line at the bottom of the window says which try it is.
 

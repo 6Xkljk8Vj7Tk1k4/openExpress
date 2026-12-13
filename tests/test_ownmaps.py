@@ -1285,7 +1285,7 @@ def test_maps_page_loads_garmins_maps_and_own_maps_in_one_task(map_folder, xdg):
     real = win.show_own_maps
 
     def show_maps(result, own, space=None, map_update_type=None, no_maps=False,
-                  unlisted=()):  # Garmin's maps page
+                  unlisted=(), old_files=()):  # Garmin's maps page
         drawn.append(("maps", result))
         drawn.append(("own", [m.filename for m in own.maps]))
         real(own)
@@ -1320,7 +1320,7 @@ def test_maps_page_shows_own_maps_whatever_service_serves_garmins_maps(map_folde
     real = win.show_own_maps
 
     def show_maps(result, own, space=None, map_update_type=None, no_maps=False,
-                  unlisted=()):  # Garmin's maps page
+                  unlisted=(), old_files=()):  # Garmin's maps page
         drawn.append(("maps", result))
         drawn.append(("own", [m.filename for m in own.maps]))
         real(own)
