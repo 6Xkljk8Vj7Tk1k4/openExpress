@@ -190,7 +190,8 @@ The map data is © OpenStreetMap contributors, under the Open Database License.
 - Sync never deletes your files from the device; with **Satellite Data** on it replaces the
   satellite data files with Garmin's newer ones.
 - Files are deleted only when you ask for it, with the window's buttons or these commands:
-  `maps install/update/remove` (old map files indicated by the server), `maps remove --own`,
+  `maps install/update/remove` (old map files indicated by the server; of a map newer than the
+  server knows, its files as the device lists them), `maps remove --own`,
   `music remove`, `apps remove`, `courses remove` and `diagnostics --free-space` (older memory
   dumps and the files of updates the device did not install; in the window **Free Up Space** →
   **Remove**, see [Device Status](guide.md#device-status)). On the command line this happens
@@ -198,7 +199,9 @@ The map data is © OpenStreetMap contributors, under the Open Database License.
 - Before writing a software update, openExpress deletes a file of the same name in another letter
   case and, for a system update, a leftover `GUPDATE.TMP` in its folder. It removes a copy that
   failed its check.
-- Files shared by several maps (e.g. the Europe terrain model) are protected.
+- Files shared by several maps (e.g. the Europe terrain model) are protected while a map on the
+  device needs them. One that the new versions no longer have is removed with the last of the maps
+  that shared it, when Garmin's server names it among that map's old files.
 - When Garmin's map service asks for old files to be cleaned up (`directoriesToRemove`), the
   confirmation dialog before a map is installed, updated or removed and `openexpress maps
   install/update/remove` list the files that would match (whole names, never a map of the answer or
