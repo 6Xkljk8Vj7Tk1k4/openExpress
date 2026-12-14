@@ -565,9 +565,9 @@ def format_words(data: bytes) -> str:
     return f"unknown, starts with {data[:4].hex(' ')}"
 
 
-def _files_words(files: list[tuple], into=LOOKED_INTO) -> str:
+def _files_words(files: list[tuple]) -> str:
     """The files of GARMIN/RemoteSW for the log (`files`: name, size, whether hidden, its
-    reading), those in `into` with their format."""
+    reading), those in LOOKED_INTO with their format."""
     said, others = [], Counter()
     for name, size, hidden, read in sorted(files, key=lambda f: f[0].casefold()):
         if name.casefold() not in NAMED:
@@ -575,7 +575,7 @@ def _files_words(files: list[tuple], into=LOOKED_INTO) -> str:
             others[kind.group() if kind else "of another kind"] += 1
             continue
         words = f"{name} {applog.size(size)}" + (" hidden" if hidden else "")
-        if name.casefold() in into and size is not None and size < RX_FILES[0].sizes[1]:
+        if name.casefold() in LOOKED_INTO and size is not None and size < RX_FILES[0].sizes[1]:
             words += f", {format_words(read())}"
         said.append(words)
     if others:
@@ -611,13 +611,13 @@ def _note_files(storage) -> None:
              "" if getattr(storage, "mass_storage", False) else "; hidden files not looked at")
 
 
-def _note_session_files(items, read, into=LOOKED_INTO) -> None:
+def _note_session_files(items, read) -> None:
     """In a session of our own: what Garmin's listing of GARMIN/RemoteSW gives, hidden files
     too, into the log (`read`: the content of an object by its handle); one that cannot be read
     is only said."""
     try:
         words = _files_words([(i.name, i.size, i.hidden, functools.partial(read, i.handle))
-                              for i in items if not i.is_dir], into)
+                              for i in items if not i.is_dir])
     except DeviceNotResponding:
         raise
     except DeviceError as e:
@@ -717,14 +717,15 @@ def _since_write(state: State, now: float) -> str:
 
 def _taken_or_replaced(content: bytes, known: dict) -> str:
     """For the log, what is in the place of ours written before: ours as the device unpacked it
-    or with the bytes it added, or another file (the phone's, or the device's own). Either way
+    or with the bytes it added, or another file, given to the device since. Either way
     ours no longer waits to be taken."""
     if _sha(content) == known.get("raw"):
         return "taken (ours unpacked)"
     size = known.get("size")
     if isinstance(size, int) and _sha(content[:size]) == known.get("sha"):
         return f"taken (ours, {len(content) - size} bytes added)"
-    return "replaced by another file"
+    return ("the phone or another program had put its own file in place of the one openExpress "
+            "wrote")
 
 
 def waits_to_be_taken(state: State | None, device, storage) -> bool:
@@ -913,7 +914,7 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
             if folder is None:
                 raise DeviceError("no GARMIN/RemoteSW")
             read = functools.cache(session.read_file)  # each file once, for the log too
-            _note_session_files(items, read, {spec.name.casefold() for spec in specs})
+            _note_session_files(items, read)
             for spec in specs:
                 known = state.files[spec.name]
                 found = _named(items, spec.name)
@@ -971,7 +972,8 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                 known.update(time=ours, pending=True, sha=_sha(data), size=len(data),
                              raw=_sha(zlib.decompress(data, wbits=31)), connection=key)
                 written += len(data)
-                said[-1] += f", written ({applog.size(len(data))}, its first bytes read back)"
+                said[-1] += (f", Garmin's file written ({applog.size(len(data))}, its first bytes "
+                             "read back)")
     except DeviceNotResponding:
         raise
     except DeviceError as e:

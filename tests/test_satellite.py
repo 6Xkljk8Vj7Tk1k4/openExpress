@@ -491,8 +491,8 @@ def test_an_edge_gets_its_gpes_bin_alone_and_ours_waits_until_it_unpacks_it(
         return [m.removeprefix("satellite data: in a session of our own: ")
                 for m in caplog.messages if m.startswith("satellite data:")]
 
-    assert said() == [(f"GPES.bin: its data 6.0 h old, written ({applog.size(len(served))}, its "
-                       "first bytes read back)")]
+    assert said() == [("GPES.bin: its data 6.0 h old, Garmin's file written "
+                       f"({applog.size(len(served))}, its first bytes read back)")]
     assert server.asked == [GPES.url] and on_watch(storage, "GPES.bin") == served
     assert storage.fake.sent(ptp.DELETE_OBJECT) == 1 and on_watch(storage, "GPE.bin") is None
     clock.current += timedelta(minutes=5)  # a sync later, plugged in all along
@@ -684,8 +684,8 @@ def test_a_newer_one_from_the_phone_is_kept(tmp_path, clock, monkeypatch, caplog
         assert satellite.update(device, storage) == satellite.Result("current")
     assert satellite.load(UNIT).on and on_watch(storage, "GPES.bin") == phone
     assert [m for m in caplog.messages if not m.startswith("satellite files")] == [
-        ("satellite data: in a session of our own: GPES.bin: replaced by another file, its data "
-         "1.0 h old, young enough")]
+        ("satellite data: in a session of our own: GPES.bin: the phone or another program had put "
+         "its own file in place of the one openExpress wrote, its data 1.0 h old, young enough")]
 
 
 def test_each_sync_says_in_one_line_what_it_found_of_each_file_and_did(
@@ -709,7 +709,7 @@ def test_each_sync_says_in_one_line_what_it_found_of_each_file_and_did(
         return ["satellite data: in a session of our own: " + "; ".join(files)]
 
     def written(name: str) -> str:
-        return f"written ({applog.size(len(served[name]))}, its first bytes read back)"
+        return f"Garmin's file written ({applog.size(len(served[name]))}, its first bytes read back)"
 
     assert said() == session(f"GPE.bin: its data 30.0 h old, {written('GPE.bin')}",
                              f"GPES.bin: its data 5.0 h old, {written('GPES.bin')}")
@@ -1730,3 +1730,33 @@ def test_a_drive_updated_from_the_row_is_offered_to_be_ejected(tmp_path, clock, 
     button.emit("clicked")
     assert said == [f"Satellite data updated (63.5{NB}kB)", "Satellite data already current"]
     assert ejecting == [s] and win.run_task.written
+
+
+@pytest.mark.needs_display
+def test_the_button_says_of_each_file_what_the_opening_said_and_what_became_of_it(
+        tmp_path, clock, in_the_window, monkeypatch, caplog):
+    """A watch with a u-blox CPE.bin and, where openExpress once wrote GPES.bin, a file the phone
+    gave it since: the list before the download names the format of every file as the opening's
+    does, and the line of the update says who replaced whose file and what was written."""
+    from fakes import RunNow
+
+    storage, device = fenix(tmp_path, clock, {"GPE.bin": hours_ago(clock, 3),
+                                              "GPES.bin": hours_ago(clock, 23.2)})
+    satellite.save(UNIT, satellite.State(on=True, kind=satellite.RXNETWORKS, files={
+        "GPE.bin": {"time": int(hours_ago(clock, 3))},
+        "GPES.bin": {"time": int(hours_ago(clock, 600)), "pending": True, "sha": "0" * 64,
+                     "raw": "1" * 64, "size": 13_000, "connection": "an earlier one"}}))
+    served = made_up_rx(GPES, hours_ago(clock, 1))[0]
+    rx_server(monkeypatch, {GPES.url: [rx_answer(served)]})
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        win, _s = opened_page(storage, device, in_the_window, monkeypatch)
+        win.toast, win.run_task = (lambda text: None), RunNow()
+        win.satellite_update_button.emit("clicked")
+    shown, opening_said, button_said = files_said(caplog)
+    assert "CPE.bin 100 B, u-blox" in shown
+    assert button_said == opening_said
+    assert caplog.messages[-1] == (
+        "satellite data: in a session of our own: GPE.bin: its data 3.0 h old, young enough; "
+        "GPES.bin: the phone or another program had put its own file in place of the one "
+        "openExpress wrote, its data 23.2 h old, Garmin's file written "
+        f"({_bytes(len(served))}, its first bytes read back)")
