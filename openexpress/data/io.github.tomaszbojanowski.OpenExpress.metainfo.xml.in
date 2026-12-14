@@ -106,6 +106,21 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.18.1" date="2026-12-14">
+      <description translate="no">
+        <p>Satellite data can now be updated with one button, without a sync.</p>
+        <ul>
+          <li><em>The button.</em> While Satellite Data is turned on, its row on the device page has a new button,
+          “Update Satellite Data Now”. It downloads Garmin's current file and writes it to the device when the one
+          there is due for an update. Nothing is uploaded, and you need not be signed in.</li>
+          <li><em>More watches.</em> The row now also appears for watches that keep this data in the file CPE.BIN, as
+          the Forerunner 970 does. Satellite Data is still experimental and off by default. Thanks to spongemob1000
+          for the report (#115).</li>
+          <li><em>Unknown formats.</em> A satellite data file in a format openExpress does not know now stays on the
+          device untouched.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.18.0" date="2026-12-14">
       <description translate="no">
         <p>The Maps page now shows files left over from older maps and removes them when you ask.</p>
