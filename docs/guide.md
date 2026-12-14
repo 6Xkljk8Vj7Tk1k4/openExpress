@@ -783,7 +783,8 @@ another format on the device ever replaced):
 
 - Older watches such as the Forerunner 45: `GARMIN/REMOTESW/CPE.BIN`, when it differs from the
   watch's. If the watch rejects it (it renames it to `CPE_BAD.bin`), openExpress turns the
-  switch off for that watch and says so; turned on again, the next sync tries once more.
+  switch off for that watch and says so; turned on again, the next sync or the button **Update
+  Satellite Data Now** tries once more.
 - fēnix 8: `GPE.bin` (data for seven days, written when the watch's is older than a day) and
   `GPES.bin` (twelve hours, written when older than four hours) in `GARMIN/RemoteSW`, over a
   direct USB connection (the watch disappears from the file manager for a moment; in the Flatpak

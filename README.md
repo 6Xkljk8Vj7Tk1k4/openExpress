@@ -254,7 +254,9 @@ its plan until you add `--apply`. Every command: [Command line](docs/cli.md).
   **Install All** installs the others ([Software updates](docs/guide.md#software-updates)).
 - GPS satellite data is written only to a device that already keeps it in a format openExpress knows
   (tried on the Forerunner 45, the fēnix 8 and the Edge 1050), and only with **Satellite Data**
-  turned on (experimental); other devices get it from the phone app.
+  turned on (experimental); other devices get it from the phone app. A file in a format
+  openExpress does not know stays on the device untouched, and the button **Update Satellite Data
+  Now** works without signing in to Garmin Connect.
 - ECG recordings are not uploaded: they go to Garmin Health, which needs a sign-in of its own. A
   sync leaves them on the device and says how many there are.
 - Before a sync, openExpress checks your Garmin Connect consent to upload data from devices, but
@@ -270,8 +272,9 @@ its plan until you add `--apply`. Every command: [Command line](docs/cli.md).
   you can read.
 - No telemetry. The device's diagnostics are uploaded only with `--include-diagnostics`, and
   the copies of its diagnostic files stay on this computer.
-- Sync never deletes your files from the device (with **Satellite Data** on, it replaces the
-  satellite data files with Garmin's newer ones), and every file written to it is checked.
+- Sync never deletes your files from the device (with **Satellite Data** on, a sync and the button
+  **Update Satellite Data Now** replace the satellite data files with Garmin's newer ones), and
+  every file written to it is checked.
 - The log never has serial numbers, Unit IDs, tokens or e-mail addresses.
 - The activity journal is kept only after your yes and only on this computer: a summary and the
   shape of each activity, without its place. You can turn it off or delete it in Preferences.
