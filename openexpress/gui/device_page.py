@@ -522,9 +522,11 @@ def read_satellite(s) -> None:
     that has them on, the times in the headers of the files it shows (`s.satellite_times`,
     through the file manager), and whether the opening reads more in a session of our own
     (`s.satellite_wanted`: the files it hides, or whether a device not known keeps them; read
-    with the hidden folders, gui/hidden_reading). A failure is a line in the log: the row stays
-    hidden, or says what openExpress wrote last."""
+    with the hidden folders, gui/hidden_reading). The files the folder shows go into the log
+    (satellite.note_files). A failure is a line in the log: the row stays hidden, or says what
+    openExpress wrote last."""
     try:
+        satellite.note_files(s.storage)
         s.satellite = state = satellite.seen(s.device, s.storage)
         shown = (satellite.shown_times(s.storage)
                  if state is not None and state.on and state.kind == satellite.RXNETWORKS

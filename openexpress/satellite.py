@@ -29,16 +29,24 @@ Has: nothing of the window."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
+import re
 import time
 import zlib
+from collections import Counter
 from dataclasses import asdict, dataclass, fields
 from email.utils import parsedate_to_datetime
 
 from openexpress import applog, cache, paths
-from openexpress.device.storage import DeviceError, DeviceNotResponding, is_test_drive
+from openexpress.device.storage import (
+    DeviceError,
+    DeviceNotResponding,
+    connection,
+    is_test_drive,
+)
 
 log = logging.getLogger(__name__)
 
@@ -498,6 +506,102 @@ def _rx_items(session):
     return None, None, []
 
 
+# The files of GARMIN/RemoteSW the log names; any other, whose name may hold a long number, is
+# said by its kind alone. Each but nvstg.dat (the receiver's own state) is looked into for its
+# format, up to the largest size a file of satellite data may have.
+NAMED = {name.casefold() for name in (NAME, REJECTED, "EPO.BIN", "nvstg.dat",
+                                      *(spec.name for spec in RX_FILES))}
+LOOKED_INTO = NAMED - {"nvstg.dat"}
+_KIND = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,3}$")
+
+
+def format_words(data: bytes) -> str:
+    """The format of a file of satellite data, for the log: those written here (sony, as a
+    Forerunner 45 keeps it, and rxnetworks, with the age of its data), and those only told apart."""
+    if not data:
+        return "empty"
+    stamp = rx_time(data)
+    if stamp is not None:
+        how = "unpacked"
+        if data[:2] == b"\x1f\x8b":
+            stream = zlib.decompressobj(wbits=31)
+            try:
+                stream.decompress(data, RX_FILES[0].sizes[1])
+            except zlib.error:
+                pass  # not whole either
+            after = len(stream.unused_data)
+            how = ("gzip, cut short" if not stream.eof
+                   else f"gzip, {after} bytes after it" if after else "gzip")
+        return f"rxnetworks ({how}), {_age(stamp, time.time())}"
+    if data.startswith(START):
+        return "sony" if known_format(data) else "sony, not of the form known"
+    if data.startswith(b"\xb5\x62"):
+        return "u-blox"
+    if data[257:262] == b"ustar":
+        return "tar"
+    return f"unknown, starts with {data[:4].hex(' ')}"
+
+
+def _files_words(files: list[tuple], into=LOOKED_INTO) -> str:
+    """The files of GARMIN/RemoteSW for the log (`files`: name, size, whether hidden, its
+    reading), those in `into` with their format."""
+    said, others = [], Counter()
+    for name, size, hidden, read in sorted(files, key=lambda f: f[0].casefold()):
+        if name.casefold() not in NAMED:
+            kind = _KIND.search(name)
+            others[kind.group() if kind else "of another kind"] += 1
+            continue
+        words = f"{name} {applog.size(size)}" + (" hidden" if hidden else "")
+        if name.casefold() in into and size is not None and size < RX_FILES[0].sizes[1]:
+            words += f", {format_words(read())}"
+        said.append(words)
+    if others:
+        count = others.total()
+        kinds = ", ".join(f"{n} {kind}" for kind, n in sorted(others.items()))
+        said.append(f"{count} other file{'' if count == 1 else 's'} ({kinds})")
+    return "; ".join(said) or "no files"
+
+
+def note_files(storage) -> None:
+    """At an opening: the files GARMIN/RemoteSW shows, into the log, once a connection and again
+    when they changed; also of a test drive. It only lists and reads the device; one that cannot
+    be read is only said."""
+    try:
+        _note_files(storage)
+    except DeviceNotResponding:
+        raise
+    except DeviceError as e:
+        log.info("satellite files in %s: not read (%s)", RX_FOLDER, type(e).__name__)
+
+
+def _note_files(storage) -> None:
+    if storage.resolve(RX_FOLDER) is None:
+        return
+    shown = [e for e in storage.listdir(RX_FOLDER) if not e.is_dir]
+    if applog.unchanged("satellite files", connection(storage),
+                        sorted((e.name, e.size) for e in shown)):
+        return
+    words = _files_words([
+        (e.name, e.size, False, functools.partial(storage.read, f"{RX_FOLDER}/{e.name}"))
+        for e in shown])
+    log.info("satellite files in %s: %s%s", RX_FOLDER, words,
+             "" if getattr(storage, "mass_storage", False) else "; hidden files not looked at")
+
+
+def _note_session_files(items, read, into=LOOKED_INTO) -> None:
+    """In a session of our own: what Garmin's listing of GARMIN/RemoteSW gives, hidden files
+    too, into the log (`read`: the content of an object by its handle); one that cannot be read
+    is only said."""
+    try:
+        words = _files_words([(i.name, i.size, i.hidden, functools.partial(read, i.handle))
+                              for i in items if not i.is_dir], into)
+    except DeviceNotResponding:
+        raise
+    except DeviceError as e:
+        words = f"not read ({type(e).__name__})"
+    log.info("satellite files in %s, the hidden ones too: %s", RX_FOLDER, words)
+
+
 def _named(items, name: str) -> list:
     return [i for i in items if not i.is_dir and i.name.casefold() == name.casefold()]
 
@@ -553,14 +657,8 @@ def _look_for_rx(unit_id: int, device, storage) -> State | None:
     opener = storage.exclusive_ptp()
     if opener is None:
         return None
-    found: dict[str, dict] = {}
     with opener as session:
-        _store, _folder, items = _rx_items(session)
-        for spec in RX_FILES:
-            for item in _named(items, spec.name)[:1]:
-                stamp = rx_time(session.read_file(item.handle))
-                if stamp is not None:
-                    found[spec.name] = {"time": stamp}
+        found = {name: {"time": stamp} for name, stamp in times_in(session).items()}
     _note_checked(unit_id)
     if not found:
         log.info("satellite data: no file of the rxnetworks kind on the device; looked at "
@@ -653,13 +751,16 @@ def shown_times(storage) -> dict[str, int]:
 def times_in(session) -> dict[str, int]:
     """In a session of our own: the time in the header of each file of the rxnetworks kind in
     GARMIN/RemoteSW, hidden ones too, by its name. It only lists and reads."""
-    _store, _folder, items = _rx_items(session)
+    _store, folder, items = _rx_items(session)
+    read = functools.cache(session.read_file)
     found: dict[str, int] = {}
     for spec in RX_FILES:
         for item in _named(items, spec.name)[:1]:
-            stamp = rx_time(session.read_file(item.handle))
+            stamp = rx_time(read(item.handle))
             if stamp is not None:
                 found[spec.name] = stamp
+    if folder is not None:
+        _note_session_files(items, read)
     return found
 
 
@@ -783,10 +884,12 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
             store, folder, items = _rx_items(session)
             if folder is None:
                 raise DeviceError("no GARMIN/RemoteSW")
+            read = functools.cache(session.read_file)  # each file once, for the log too
+            _note_session_files(items, read, {spec.name.casefold() for spec in specs})
             for spec in specs:
                 known = state.files[spec.name]
                 found = _named(items, spec.name)
-                content = session.read_file(found[0].handle) if found else None
+                content = read(found[0].handle) if found else None
                 write = content is None
                 found_words = ["not there"] if content is None else []
                 if known.get("pending"):
