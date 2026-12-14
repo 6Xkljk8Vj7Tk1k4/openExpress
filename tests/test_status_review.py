@@ -50,6 +50,9 @@ from fakes import (
     program_style,
     ptp_opened,
     response,
+    rx_answer,
+    rx_server,
+    seven_days,
     show_remembered,
     turn_until,
     wait,
@@ -2764,3 +2767,188 @@ def test_a_map_installed_leaves_the_file_shared_with_a_map_newer_on_the_device(r
     assert not (s.storage.root / older[0]).exists()
     assert _said(_maps_shown(r))["On the Device"][africa][0].endswith(
         "will be loaded after the device is unplugged")
+
+
+# --- the satellite data updated alone (the button of their row) ---------------------------------
+
+CPE_BIN = "Garmin/RemoteSW/CPE.BIN"
+HOUR = 3600
+
+
+def _watch_with_satellite_data(r, hours: float):
+    """The made-up watch, not signed in to Garmin Connect, with CPE.BIN as a Forerunner 970 keeps
+    it, its data `hours` old: shown by the file manager and over a USB session of openExpress's
+    own. Returns what plugs it in (again): its files as the watch keeps them by then, at another
+    place on USB."""
+    from ptp_fake import FakeDevice
+
+    shape = SHAPES["watch"]
+    root = r.root / "satellite"
+    make_device(root, shape)
+    fake = FakeDevice()
+    fake.add("Garmin/GarminDevice.xml", b"<Device/>")
+    fake.add(CPE_BIN, seven_days(time.time() - hours * HOUR, 3) + b"\x11\x22\x33\x44")
+    (root / "Garmin" / "RemoteSW").mkdir()
+    place = iter(range(40, 60))
+
+    def plug_in():
+        (root / CPE_BIN).write_bytes(_kept(fake))
+        s = session_of(root, shape)
+        s.storage.usb.address = next(place)
+        s.storage.exclusive_ptp = lambda: ptp_opened(fake)
+        r.plugged["now"] = s
+        r.win.refresh_device()
+        wait(lambda: r.win.session is s and not r.win.busy and s.satellite is not None
+             and r.win.satellite_row.get_visible(), "the watch opened, its row shown")
+        r.win.select_section("watch")  # in a narrow window the list of pages comes first
+        wait(lambda: r.win.satellite_row.get_mapped(), "the device page")
+        return s
+
+    return fake, plug_in
+
+
+def _kept(fake) -> bytes:
+    return fake.objects[fake.handle(CPE_BIN)].data
+
+
+def _update_now(r):
+    """The button of the row Satellite Data as the user finds it: None while it is not shown."""
+    from gi.repository import Gtk
+
+    from openexpress.i18n import _
+
+    found = [w for w in descendants(r.win.satellite_row) if isinstance(w, Gtk.Button)
+             and w.get_tooltip_text() == _("Update Satellite Data Now")]
+    return found[0] if found and found[0].get_mapped() else None
+
+
+def _shot_of_the_row(r, state: str) -> None:
+    """The row drawn and the page scrolled to it, then the picture; its switch ends the row, as
+    the others' do, the button before it."""
+    from gi.repository import Gtk
+
+    row = r.win.satellite_row
+    scrolled = row.get_ancestor(Gtk.ScrolledWindow).get_vadjustment()
+    (switch,) = [w for w in descendants(row) if isinstance(w, Gtk.Switch)]
+    scrolled.set_value(scrolled.get_upper())
+    turn_until(lambda: scrolled.get_value() >= scrolled.get_upper() - scrolled.get_page_size(), 5)
+    button = _update_now(r)
+    if button is not None:
+        assert turn_until(lambda: button.get_width() > 0 and _left(button, row) + button.get_width()
+                          <= _left(switch, row), 5), "the button is not before the switch"
+    shot(r, state)
+
+
+def _left(widget, inside) -> float:
+    return widget.compute_bounds(inside)[1].get_x()
+
+
+def _toasts(monkeypatch) -> list[str]:
+    from openexpress.gui.app import MainWindow
+
+    said, real = [], MainWindow.toast
+    monkeypatch.setattr(MainWindow, "toast",
+                        lambda self, text, *a, **kw: (said.append(text),
+                                                      real(self, text, *a, **kw))[1])
+    return said
+
+
+def _click_update(r) -> None:
+    """The button clicked once it can be, and its task run to the end."""
+    assert turn_until(lambda: _update_now(r) is not None and _update_now(r).get_sensitive(), 30), (
+        "the button is not available")
+    _update_now(r).emit("clicked")
+    assert r.win.busy, "no task started"
+    wait(lambda: not r.win.busy, "the task")
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+@pytest.mark.parametrize("width", [NARROWEST, WIDE], ids=["360", "wide"])
+def test_the_satellite_data_are_updated_alone_from_their_row(review, monkeypatch, width, language):
+    """Turned on and updated from the row, without signing in and without a sync: the one request
+    is for Garmin's file, nothing is recorded as a sync; pressed again, nothing is asked; the
+    watch unplugged takes the file, and its page then says the data is current."""
+    from openexpress import satellite, service, sync
+    from openexpress.i18n import caption
+
+    r = review(language, width)
+    r.shape = "satellite"
+    said = _toasts(monkeypatch)
+    served = seven_days(time.time() - HOUR, 5)
+    server = rx_server(monkeypatch, {satellite.RX_FILES[0].url: [rx_answer(served)]})
+    fake, plug_in = _watch_with_satellite_data(r, 50)
+    with gtk_complaints(("Adwaita", "Gtk", "GLib", "GLib-GObject")) as complaints:
+        s = plug_in()
+        assert not s.logged_in
+        row = r.win.satellite_row
+        assert not row.get_active() and _update_now(r) is None
+        _shot_of_the_row(r, "off")
+        row.set_active(True)
+        assert turn_until(lambda: _update_now(r) is not None, 30), "no button once turned on"
+        _shot_of_the_row(r, "on")
+        _click_update(r)
+        assert _kept(fake) == served and server.asked == [satellite.RX_FILES[0].url]
+        updated = row.get_subtitle()
+        _shot_of_the_row(r, "updated")
+        _click_update(r)  # ours waits for the watch: nothing asked, nothing written
+        assert len(server.asked) == 1 and _kept(fake) == served
+        fake.objects[fake.handle(CPE_BIN)].data += b"\x11\x22\x33\x44"
+        plug_in()
+        current = r.win.satellite_row.get_subtitle()
+        _shot_of_the_row(r, "plugged-in-again")
+        _click_update(r)
+        assert len(server.asked) == 1
+    assert list(complaints) == []
+    unit = s.device.unit_id
+    assert service.load_last_sync(unit) is None and not sync.synced_here(unit)
+    nb = "\u00a0"
+    size = f"{len(served) / 1000:.1f}"
+    assert (updated, current, said) == {
+        "en": (f"Experimental{nb}· updated just now{nb}· the device takes it in once unplugged",
+               f"Experimental{nb}· the data on the device is current",
+               [f"Satellite data updated ({size}{nb}kB)", "Satellite data already current",
+                "Satellite data already current"]),
+        "pl": (caption("Eksperymentalne", "zaktualizowane przed chwilą",
+                       "urządzenie przyjmie je po odłączeniu"),
+               f"Eksperymentalne{nb}· dane na urządzeniu są aktualne",
+               [f"Zaktualizowano dane satelitarne ({size.replace('.', ',')}{nb}kB)",
+                "Dane satelitarne są już aktualne", "Dane satelitarne są już aktualne"]),
+    }[language]
+
+
+def test_the_server_s_wait_is_said_by_the_button_and_the_row(review, monkeypatch):
+    from openexpress import satellite
+
+    r = review("en", WIDE)
+    said = _toasts(monkeypatch)
+    rx_server(monkeypatch, {satellite.RX_FILES[0].url: [rx_answer(b"", 429, retry_after="600")]})
+    fake, plug_in = _watch_with_satellite_data(r, 50)
+    plug_in()
+    before = _kept(fake)
+    r.win.satellite_row.set_active(True)
+    _click_update(r)
+    (text,) = said
+    assert text.startswith("Satellite data not updated: Garmin's server asks to wait until ")
+    assert r.win.satellite_row.get_subtitle().endswith(text.partition(": ")[2])
+    assert _kept(fake) == before
+
+
+def test_while_a_sync_runs_elsewhere_the_button_says_so(review, monkeypatch):
+    """Another process syncs (the background service): nothing is asked or written."""
+    from openexpress import service
+    from openexpress.gui.app import MainWindow
+
+    told = []
+    monkeypatch.setattr(MainWindow, "error", lambda self, heading, text, *a, **kw: told.append(
+        (heading, text)))
+    r = review("en", WIDE)
+    server = rx_server(monkeypatch, {})
+    fake, plug_in = _watch_with_satellite_data(r, 50)
+    plug_in()
+    before = _kept(fake)
+    r.win.satellite_row.set_active(True)
+    with service.sync_lock():
+        _click_update(r)
+    assert told == [("Satellite Data Not Updated",
+                     "A sync is already running in another process.")]
+    assert server.asked == [] and _kept(fake) == before

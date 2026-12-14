@@ -1390,19 +1390,10 @@ def _satellite_result(result) -> str | None:
 
     if result is None:
         return None
-    if result.kind == "updated":
-        # TRANSLATORS: `openexpress sync --apply`: the satellite data written to the device
-        return _("Satellite data updated ({size})").format(size=human_size(result.size))
     if result.kind == "would":
         # TRANSLATORS: `openexpress sync` (the dry run)
         return _("Satellite data: would be updated ({size})").format(size=human_size(result.size))
-    if result.kind == "current":
-        # TRANSLATORS: `openexpress sync`: the device has Garmin's current file already
-        return _("Satellite data already current")
-    reason = (words.satellite_stop_reason(result.reason) if result.kind == "stopped"
-              else words.satellite_reason(result.reason))
-    # TRANSLATORS: `openexpress sync`; {reason} says why
-    return _("Satellite data not updated: {reason}").format(reason=reason)
+    return words.satellite_result(result)
 
 
 def _update_words(state: str, count: int = 0, only=None, drive: bool = False,

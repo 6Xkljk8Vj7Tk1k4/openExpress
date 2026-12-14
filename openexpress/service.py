@@ -1550,6 +1550,15 @@ def run_sync(
     return summary
 
 
+def update_satellite(s: DeviceSession) -> satellite.Result | None:
+    """The satellite data of the device alone, as a sync updates them (satellite.update), under
+    the sync lock: the account is not asked, so nobody needs to be signed in; nothing is
+    uploaded, nothing else written to the device, and no record of a sync is left."""
+    log.info("satellite data: to be updated alone, without a sync")
+    with sync_lock():
+        return satellite.update(s.device, s.storage)
+
+
 @dataclass(frozen=True)
 class SyncOptions:
     """What a sync is asked to do. The window and the background service always ask for

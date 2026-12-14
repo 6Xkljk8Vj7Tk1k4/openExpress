@@ -5,7 +5,7 @@ page to page and only Enter or a click opens one, which is then read."""
 import time
 
 import pytest
-from fakes import descendants, iterate, on_screen
+from fakes import descendants, iterate, on_screen, turn_until
 from test_narrow_window import NARROWEST, _fill, _in_place, _journal_line, narrow_window  # noqa: F401
 
 pytestmark = [pytest.mark.needs_display]
@@ -359,3 +359,29 @@ def test_tab_goes_round_the_preferences(narrow_window, x_input, monkeypatch, wid
         iterate(0.3)
         _assert_tab_goes_round(win, x_input, page)
     dialog.force_close()
+
+
+# --- the button of the row Satellite Data -----------------------------------------------------------
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_tab_reaches_the_button_of_the_satellite_data_and_enter_presses_it(
+        narrow_window, x_input, monkeypatch, width):
+    """From the row: its button is a stop of its own, and Enter there starts the update alone."""
+    from openexpress import satellite, service
+    from openexpress.gui.device_page import show_satellite
+
+    asked = []
+    monkeypatch.setattr(service, "update_satellite", lambda s: (
+        asked.append(s), satellite.Result("current"))[1])
+    win = _device_page(narrow_window, "device", width)
+    win.session.satellite = satellite.State(on=True, kind=satellite.RXNETWORKS,
+                                            files={"GPES.bin": {"time": 0}})
+    show_satellite(win)
+    x_input.move(*on_screen(win, width / 2, 12))
+    iterate(0.2)
+    went = _presses(win, x_input, win.satellite_row, times=2)
+    assert win.satellite_update_button in went
+    win.satellite_update_button.grab_focus()
+    x_input.key("Return", wait=0.1)
+    assert turn_until(lambda: asked and not win.busy, 10)
+    assert asked == [win.session]

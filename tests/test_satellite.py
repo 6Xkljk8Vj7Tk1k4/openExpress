@@ -1580,7 +1580,9 @@ def test_turned_on_in_the_window_the_next_sync_writes_cpe_bin_anew(
     said = []
     win = stand_in(session=service.DeviceSession(storage, device, Settings(), SyncAccount()),
                    run_task=RunNow(), progress=lambda *a: None, toast=said.append,
-                   satellite_row=win.satellite_row, _show_last_sync=lambda: None,
+                   satellite_row=win.satellite_row,
+                   satellite_update_button=win.satellite_update_button,
+                   _show_last_sync=lambda: None,
                    _count_activities_again=lambda: None)
     win.session.satellite = satellite.load(device.unit_id)
     app.MainWindow.start_sync(win)
@@ -1702,3 +1704,29 @@ def test_the_files_of_the_two_kinds_called_cpe_bin_do_not_take_each_others_place
     assert satellite.update(device, new).kind == "updated"
     assert satellite.update(fr45, old).kind == "updated"
     assert server.asked == [GPE.url, satellite.URL]
+
+
+# --- updated alone, from the row ----------------------------------------------------------------
+
+
+@pytest.mark.needs_display
+def test_a_drive_updated_from_the_row_is_offered_to_be_ejected(tmp_path, clock, in_the_window,
+                                                                monkeypatch):
+    """A Forerunner 45 (a USB drive): the button writes Garmin's file, then the question to eject
+    the drive, as after a sync; the same file again: no question."""
+    from fakes import RunNow
+
+    storage, device = watch(tmp_path, {CPE: made_up_cpe(1)})
+    storage.mass_storage = True
+    win, s = opened_page(storage, device, in_the_window, monkeypatch)
+    said, ejecting = [], []
+    win.toast, win.ask_to_eject = said.append, ejecting.append
+    win.run_task = RunNow()
+    win.satellite_row.set_active(True)
+    satellite_server(monkeypatch, satellite_answer(made_up_cpe(2)))
+    button = win.satellite_update_button
+    button.emit("clicked")
+    assert on_device(storage) == made_up_cpe(2) and ejecting == [s]
+    button.emit("clicked")
+    assert said == [f"Satellite data updated (63.5{NB}kB)", "Satellite data already current"]
+    assert ejecting == [s] and win.run_task.written

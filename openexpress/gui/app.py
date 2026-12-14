@@ -282,6 +282,7 @@ class MainWindow(TaskRunner, DeviceDetection, StartWindow, DevicePage, MapsPage,
         self.device_title = self.device_image = self.device_picture = None
         self.software_label = self.update_chip = self.update_row = None
         self.map_row = self.apps_row = self.music_row = self.satellite_row = None
+        self.satellite_update_button = None  # in satellite_row, shown while its switch is on
         self.storage_row = self.storage_bar = self.backup_row = None
         self.primary_row = self.last_sync_row = None
         # The readings of the account (account_readings).

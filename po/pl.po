@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 16:33+0100\n"
+"POT-Creation-Date: 2026-12-14 19:35+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -2417,29 +2417,11 @@ msgstr "nie zaktualizowano: {reason}"
 msgid "Satellite data (experimental): {text}"
 msgstr "Dane satelitarne (eksperymentalne): {text}"
 
-#. TRANSLATORS: `openexpress sync --apply`: the satellite data written to the device
-#: openexpress/cli.py
-#, python-brace-format
-msgid "Satellite data updated ({size})"
-msgstr "Zaktualizowano dane satelitarne ({size})"
-
 #. TRANSLATORS: `openexpress sync` (the dry run)
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Satellite data: would be updated ({size})"
 msgstr "Dane satelitarne: zostałyby zaktualizowane ({size})"
-
-#. TRANSLATORS: `openexpress sync`: the device has Garmin's current file already
-#: openexpress/cli.py
-#, python-brace-format
-msgid "Satellite data already current"
-msgstr "Dane satelitarne są już aktualne"
-
-#. TRANSLATORS: `openexpress sync`; {reason} says why
-#: openexpress/cli.py
-#, python-brace-format
-msgid "Satellite data not updated: {reason}"
-msgstr "Nie zaktualizowano danych satelitarnych: {reason}"
 
 #. TRANSLATORS: after "Device software:" in openexpress status, of a device connected
 #. as a USB drive: an update openExpress copied is installed once the drive is ejected
@@ -8190,6 +8172,27 @@ msgstr ""
 msgid "Satellite Data"
 msgstr "Dane satelitarne"
 
+#. TRANSLATORS: tooltip of the button with an icon in the row "Satellite Data": gets Garmin's
+#. current file and writes it to the device, without a sync
+#: openexpress/gui/device_page.py
+#, python-brace-format
+msgid "Update Satellite Data Now"
+msgstr "Zaktualizuj dane satelitarne teraz"
+
+#. TRANSLATORS: the bar at the bottom while Garmin's file of the satellite data is downloaded
+#. and written to the device, without a sync
+#: openexpress/gui/device_page.py
+#, python-brace-format
+msgid "Updating Satellite Data…"
+msgstr "Aktualizowanie danych satelitarnych…"
+
+#. TRANSLATORS: heading of the error when the button of the row "Satellite Data"
+#. could not update them (e.g. the device stopped answering)
+#: openexpress/gui/device_page.py
+#, python-brace-format
+msgid "Satellite Data Not Updated"
+msgstr "Nie zaktualizowano danych satelitarnych"
+
 #. TRANSLATORS: subtitle of "Primary Training Device" of a device off the account
 #: openexpress/gui/device_page.py
 #, python-brace-format
@@ -12752,6 +12755,26 @@ msgstr "zapisany plik dwa razy zniknął"
 #, python-brace-format
 msgid "the device rejected the last file (CPE_BAD.bin)"
 msgstr "urządzenie odrzuciło ostatni plik (CPE_BAD.bin)"
+
+#. TRANSLATORS: `openexpress sync --apply`, and a toast in the window: the satellite data
+#. written to the device
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "Satellite data updated ({size})"
+msgstr "Zaktualizowano dane satelitarne ({size})"
+
+#. TRANSLATORS: `openexpress sync`, and a toast in the window: the device has Garmin's
+#. current file already
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "Satellite data already current"
+msgstr "Dane satelitarne są już aktualne"
+
+#. TRANSLATORS: `openexpress sync`, and a toast in the window; {reason} says why
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "Satellite data not updated: {reason}"
+msgstr "Nie zaktualizowano danych satelitarnych: {reason}"
 
 #. TRANSLATORS: subtitle of the row Satellite Data: the watch did not take the file
 #. written (left it as written after it was unplugged, or renamed it), so the switch

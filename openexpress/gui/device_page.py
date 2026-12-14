@@ -73,6 +73,7 @@ from openexpress.gui.window_tasks import (  # noqa: E402
     chip,
     confirm,
     diagnostics_state,
+    icon_button,
     inform,
     log_unexpected,
     refresh_space,
@@ -89,6 +90,7 @@ from openexpress.gui.words import (  # noqa: E402
     never_synced_tooltip,
     primary_device_text,
     primary_wearable_text,
+    satellite_result,
     satellite_subtitle,
     software_text,
     space_text,
@@ -543,7 +545,8 @@ def read_satellite(s) -> None:
 def satellite_row(win) -> Adw.SwitchRow:
     """The row Satellite Data of the device page: hidden until the device is known to have the
     satellite data file of the format known (show_satellite); its switch turns them on or off
-    for the device, and goes back saying why when that cannot be saved (switch_saved)."""
+    for the device, and goes back saying why when that cannot be saved (switch_saved); its
+    button, shown while they are on, updates them now (update_satellite)."""
     # TRANSLATORS: row of the device page, with a switch: the GPS satellite data of a watch
     # that keeps it as CPE.BIN, written with each sync while on
     row = Adw.SwitchRow(title=_("Satellite Data"), visible=False)
@@ -561,7 +564,57 @@ def satellite_row(win) -> Adw.SwitchRow:
             show_satellite(win)
 
     row.connect("notify::active", switched)
+    # TRANSLATORS: tooltip of the button with an icon in the row "Satellite Data": gets Garmin's
+    # current file and writes it to the device, without a sync
+    button = icon_button("view-refresh-symbolic", _("Update Satellite Data Now"),
+                         lambda clicked: update_satellite(win, clicked))
+    button.set_visible(False)
+    button.set_sensitive(not win.busy)
+    win._action_buttons.append(button)
+    win.satellite_update_button = button
+    row.add_suffix(button)
+    suffixes = button.get_parent()
+    if isinstance(suffixes, Gtk.Box):  # before the switch, which ends the row as the others' do
+        suffixes.reorder_child_after(button, None)
     return row
+
+
+def update_satellite(win, button) -> None:
+    """The button of the row Satellite Data: what a sync does of them and nothing else of a sync
+    (service.update_satellite), signed in or not; told by a toast and the row. A USB drive
+    written to is to be ejected, as after a sync."""
+    s = win.session
+    if s is None or s.satellite is None:
+        return
+
+    def done(result) -> None:
+        satellite_updated(win, s, result)
+        if result is None:
+            return
+        win.toast(satellite_result(result))
+        if s.mass_storage and result.kind == "updated":
+            win.ask_to_eject(s)
+
+    # TRANSLATORS: the bar at the bottom while Garmin's file of the satellite data is downloaded
+    # and written to the device, without a sync
+    win.run_task(_("Updating Satellite Data…"),
+                 writes_to_device(lambda: service.update_satellite(s)), done, button=button,
+                 # TRANSLATORS: heading of the error when the button of the row "Satellite Data"
+                 # could not update them (e.g. the device stopped answering)
+                 failed_title=_("Satellite Data Not Updated"))
+
+
+def satellite_updated(win, s, result) -> None:
+    """After a sync of the session `s`, or the button of the row: the row says what became of the
+    satellite data (`result`, satellite.Result or None), as kept; a watch found with them by the
+    sync shows its row now."""
+    kept = satellite.load(s.device.unit_id)
+    if result is not None and result.kind in ("updated", "current"):
+        # It read the device's files: their times are this connection's.
+        s.satellite_times = satellite.times_of(kept)
+    if kept is not None or s.satellite is not None:
+        s.satellite = kept or s.satellite
+        show_satellite(win)
 
 
 def show_satellite(win) -> None:
@@ -576,6 +629,7 @@ def show_satellite(win) -> None:
         return
     if row.get_active() != state.on:
         row.set_active(state.on)  # the handler sees no change to make
+    win.satellite_update_button.set_visible(state.on)
     row.set_subtitle(satellite_subtitle(
         state, datetime.now(), waits=satellite.waits_to_be_taken(state, s.device, s.storage),
         times=s.satellite_times))
@@ -1740,15 +1794,7 @@ class DevicePage:
         def done(summary: service.SyncSummary):
             self.toast(_("Sync finished") if not summary.errors
                        else _("Sync finished with errors"))
-            # What the sync did of them, as kept; a watch found with them by the sync shows its
-            # row now.
-            kept = satellite.load(s.device.unit_id)
-            if summary.satellite is not None and summary.satellite.kind in ("updated", "current"):
-                # The sync read the device's files: their times are this connection's.
-                s.satellite_times = satellite.times_of(kept)
-            if kept is not None or s.satellite is not None:
-                s.satellite = kept or s.satellite
-                show_satellite(self)
+            satellite_updated(self, s, summary.satellite)
             self._show_last_sync()
             self._count_activities_again()
             if s.mass_storage and summary.wrote_to_device:
