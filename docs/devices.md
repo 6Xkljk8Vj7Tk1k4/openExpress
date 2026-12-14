@@ -67,7 +67,8 @@ Checked by the developer over MTP:
 - The primary training device set; the watch's diagnostic files copied.
 - Satellite data (experimental): with **Satellite Data** turned on, a sync wrote `GPE.bin` and
   `GPES.bin` as Garmin's server sends them; the watch unpacked both once unplugged, their
-  contents the same as Garmin's files.
+  contents the same as Garmin's files. With the button **Update Satellite Data Now**, without a
+  sync: `GPE.bin` written and unpacked in the same way.
 - Activities: the **Activities** page and `openexpress activities`; GPX export in the window and
   with `openexpress activities export`; `openexpress fit inspect`.
 - The page of an activity:
@@ -113,7 +114,7 @@ Checked by the developer over MTP, on the same account:
   no `GPE.bin`. With **Satellite Data** turned on, a sync wrote `GPES.bin` as
   Garmin's server sends it, and the Edge unpacked it by itself about two minutes after it was
   unplugged. Plugged in again within a minute, the file still waited, not unpacked yet, and the
-  switch stayed on.
+  switch stayed on. The button **Update Satellite Data Now** did the same without a sync.
 - Device Status in the window: the page without crashes; Free Up Space removed five older memory
   dumps (682.8 MB): two after copying them (75.3 MB, the checksums of the copies matching) and
   three without a copy, as too large to copy (607.5 MB); the newest dump stayed; the page from the
