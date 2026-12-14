@@ -8,62 +8,64 @@ msgstr ""
 "Project-Id-Version: openexpress 0.18.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-13 16:33+0100\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: Automatically generated\n"
-"Language-Team: none\n"
+"PO-Revision-Date: 2026-12-14 14:38+0000\n"
+"Last-Translator: 李奕寯 <eeeee@users.noreply.hosted.weblate.org>\n"
+"Language-Team: Chinese (Traditional Han script) <https://hosted.weblate.org/"
+"projects/openexpress/openexpress/zh_Hant/>\n"
 "Language: zh_Hant\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Activity"
-msgstr ""
+msgstr "活動"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Running"
-msgstr ""
+msgstr "跑步"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Cycling"
-msgstr ""
+msgstr "騎乘"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Fitness equipment"
-msgstr ""
+msgstr "健身設備"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Swimming"
-msgstr ""
+msgstr "游泳"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Training"
-msgstr ""
+msgstr "訓練"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Walking"
-msgstr ""
+msgstr "步行"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Cross-country skiing"
-msgstr ""
+msgstr "越野滑雪"
 
 #: openexpress/activities.py
 #, python-brace-format
@@ -75,25 +77,25 @@ msgstr ""
 #, python-brace-format
 msgctxt "sport"
 msgid "Snowboarding"
-msgstr ""
+msgstr "單板滑雪"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Rowing"
-msgstr ""
+msgstr "划船"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Mountaineering"
-msgstr ""
+msgstr "登山"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Hiking"
-msgstr ""
+msgstr "健行"
 
 #: openexpress/activities.py
 #, ignore-same, python-brace-format
@@ -111,43 +113,43 @@ msgstr ""
 #, python-brace-format
 msgctxt "sport"
 msgid "E-biking"
-msgstr ""
+msgstr "電動自行車"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Golf"
-msgstr ""
+msgstr "高爾夫"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Rock climbing"
-msgstr ""
+msgstr "攀岩"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Snowshoeing"
-msgstr ""
+msgstr "雪地健行"
 
 #: openexpress/activities.py
 #, ignore-multiple-capital, python-brace-format
 msgctxt "sport"
 msgid "Stand-up paddleboarding"
-msgstr ""
+msgstr "立式槳板運動"
 
 #: openexpress/activities.py
 #, ignore-reused, python-brace-format
 msgctxt "sport"
 msgid "Kayaking"
-msgstr ""
+msgstr "獨木舟"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "HIIT"
-msgstr ""
+msgstr "HIIT"
 
 #. TRANSLATORS: a sport the program has no name for, by its number in the FIT profile
 #: openexpress/activities.py
@@ -161,67 +163,67 @@ msgstr ""
 #, python-brace-format
 msgctxt "sport"
 msgid "Treadmill running"
-msgstr ""
+msgstr "跑步機"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Trail running"
-msgstr ""
+msgstr "越野跑"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Track running"
-msgstr ""
+msgstr "田徑跑步"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Indoor cycling"
-msgstr ""
+msgstr "室內自行車"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Road cycling"
-msgstr ""
+msgstr "公路車"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Mountain biking"
-msgstr ""
+msgstr "登山車"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Gravel cycling"
-msgstr ""
+msgstr "越野自行車"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Pool swimming"
-msgstr ""
+msgstr "泳池游泳"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Open water swimming"
-msgstr ""
+msgstr "開放水域游泳"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Indoor rowing"
-msgstr ""
+msgstr "室內划船"
 
 #: openexpress/activities.py
 #, python-brace-format
 msgctxt "sport"
 msgid "Strength training"
-msgstr ""
+msgstr "肌力訓練"
 
 #: openexpress/activities.py
 #, python-brace-format
@@ -233,12 +235,12 @@ msgstr ""
 #: openexpress/activities.py
 #, python-brace-format
 msgid "Reading activities"
-msgstr ""
+msgstr "正在讀取活動"
 
 #: openexpress/applog.py
 #, python-brace-format
 msgid "server error (HTTP {status})"
-msgstr ""
+msgstr "伺服器錯誤（HTTP {status}）"
 
 #. TRANSLATORS: a part of Garmin's servers could not be reached: the word beside its time
 #. in the popover of the server state button
@@ -255,7 +257,7 @@ msgstr ""
 #: openexpress/auth/sso.py
 #, python-brace-format
 msgid "Sign-In Page Not Working"
-msgstr ""
+msgstr "登入頁面無法正常運作"
 
 #: openexpress/auth/sso.py
 #, python-brace-format
@@ -264,18 +266,20 @@ msgid ""
 "sign in in your web browser, then paste the address the browser shows at the "
 "end."
 msgstr ""
+"再試一次，或不利用此視窗登入：在終端機中執行此命令，於網頁瀏覽器中登入，然後"
+"貼上瀏覽器最後顯示的網址。"
 
 #: openexpress/auth/sso.py openexpress/gui/activities_since.py
 #: openexpress/gui/device_page.py openexpress/gui/netstatus_view.py
 #: openexpress/gui/updates_page.py
 #, python-brace-format
 msgid "Try Again"
-msgstr ""
+msgstr "重試"
 
 #: openexpress/auth/sso.py
 #, python-brace-format
 msgid "Sign In to Garmin"
-msgstr ""
+msgstr "登入 Garmin"
 
 #: openexpress/auth/sso.py
 #, python-brace-format
@@ -285,7 +289,7 @@ msgstr ""
 #: openexpress/auth/sso.py
 #, python-brace-format
 msgid "1. Open this URL in your browser:"
-msgstr ""
+msgstr "1. 在瀏覽器中開啟此網址："
 
 #: openexpress/auth/sso.py
 #, python-brace-format
@@ -294,23 +298,25 @@ msgid ""
 "   (it contains “ticket=ST-…”). If the browser shows an error, the URL still "
 "works."
 msgstr ""
+"2. 登入。登入後，從瀏覽器的網址列複製完整的網址\n"
+"…（包含「ticket=ST-…」）。即使瀏覽器顯示錯誤訊息，該網址仍可正常使用。"
 
 #: openexpress/auth/sso.py
 #, python-brace-format
 msgid "3. Paste the URL: "
-msgstr ""
+msgstr "3. 貼上網址： "
 
 #: openexpress/auth/sso.py
 #, ignore-end-stop, python-brace-format
 msgid "The given URL has no ticket=ST-… parameter"
-msgstr ""
+msgstr "網址中沒有 ticket=ST-… 參數"
 
 #. TRANSLATORS: shown in place of the signed-in Garmin account's name when it has no user
 #. name and no e-mail address
 #: openexpress/auth/store.py
 #, python-brace-format
 msgid "(unknown account)"
-msgstr ""
+msgstr "（未知帳戶）"
 
 #: openexpress/auth/store.py openexpress/connect.py
 #, python-brace-format
@@ -344,7 +350,7 @@ msgstr ""
 #: openexpress/background.py
 #, python-brace-format
 msgid "Sync the device with Garmin Connect when it is connected."
-msgstr ""
+msgstr "裝置連線時，將其與 Garmin Connect 同步。"
 
 #. TRANSLATORS: why background sync could not be turned on in the Flatpak: the desktop's
 #. portal has no Background service; "the version from source" is openExpress installed from
@@ -392,13 +398,13 @@ msgstr ""
 #: openexpress/cache.py openexpress/gui/preferences.py
 #, python-brace-format
 msgid "Maps"
-msgstr ""
+msgstr "地圖"
 
 #. TRANSLATORS: a part of the cache in `openexpress cache`: downloaded device software
 #: openexpress/cache.py
 #, ignore-reused, python-brace-format
 msgid "Software updates"
-msgstr ""
+msgstr "軟體更新"
 
 #. TRANSLATORS: a part of the cache in `openexpress cache`: downloaded pictures of devices
 #. and icons of apps
@@ -458,7 +464,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "app type"
 msgid "unknown"
-msgstr ""
+msgstr "未知"
 
 #. TRANSLATORS: a type of Connect IQ app, lower case, after an app's name in lists; use
 #. the name the Connect IQ Store uses in your language
@@ -466,7 +472,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "app type"
 msgid "app"
-msgstr ""
+msgstr "應用程式"
 
 #. TRANSLATORS: a type of Connect IQ app, lower case, after an app's name in lists; use
 #. the name the Connect IQ Store uses in your language
@@ -474,7 +480,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "app type"
 msgid "widget"
-msgstr ""
+msgstr "小工具"
 
 #. TRANSLATORS: a type of Connect IQ app, lower case, after an app's name in lists; use
 #. the name the Connect IQ Store uses in your language
@@ -482,7 +488,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "app type"
 msgid "watch face"
-msgstr ""
+msgstr "錶面"
 
 #. TRANSLATORS: a type of Connect IQ app, lower case, after an app's name in lists; use
 #. the name the Connect IQ Store uses in your language
@@ -490,7 +496,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "app type"
 msgid "data field"
-msgstr ""
+msgstr "資料欄位"
 
 #. TRANSLATORS: a type of Connect IQ app, lower case, after an app's name in lists; use
 #. the name the Connect IQ Store uses in your language
@@ -498,7 +504,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "app type"
 msgid "music app"
-msgstr ""
+msgstr "音樂應用程式"
 
 #. TRANSLATORS: a type of Connect IQ app, lower case, after an app's name in lists; use
 #. the name the Connect IQ Store uses in your language
@@ -506,7 +512,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "app type"
 msgid "activity"
-msgstr ""
+msgstr "活動"
 
 #: openexpress/ciq.py
 #, python-brace-format
@@ -596,7 +602,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "server request"
 msgid "Connect IQ apps"
-msgstr ""
+msgstr "Connect IQ 應用程式"
 
 #. TRANSLATORS: name of a server request that asks
 #. which apps have new versions, shown before an
@@ -604,14 +610,14 @@ msgstr ""
 #: openexpress/ciq.py
 #, python-brace-format
 msgid "Connect IQ updates"
-msgstr ""
+msgstr "Connect IQ 更新"
 
 #. TRANSLATORS: name of a server request that queues apps for
 #. installation, shown before an error
 #: openexpress/ciq.py
 #, python-brace-format
 msgid "Connect IQ install"
-msgstr ""
+msgstr "Connect IQ 安裝"
 
 #: openexpress/ciq.py
 #, python-brace-format
@@ -623,7 +629,7 @@ msgstr ""
 #: openexpress/ciq.py
 #, python-brace-format
 msgid "Connect IQ remove"
-msgstr ""
+msgstr "Connect IQ 移除"
 
 #. TRANSLATORS: a permission a Connect IQ app asks for, one line under "{name} {version} needs
 #. these permissions:"
@@ -1097,7 +1103,7 @@ msgstr ""
 #: openexpress/cli.py
 #, python-brace-format
 msgid "system language"
-msgstr ""
+msgstr "系統語言"
 
 #. TRANSLATORS: `openexpress setup --activity-journal on|off`: the answer saved
 #: openexpress/cli.py
@@ -1569,7 +1575,7 @@ msgstr ""
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Device:"
-msgstr ""
+msgstr "裝置："
 
 #. TRANSLATORS: label in `openexpress info`, followed by Garmin's part number of the model
 #. ("006-B1234-00")
@@ -1608,7 +1614,7 @@ msgstr ""
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Data types:"
-msgstr ""
+msgstr "資料類型："
 
 #. TRANSLATORS: `openexpress info`, after "Data types:": {datatypes} how many data
 #. types, {components} how many software components
@@ -1885,7 +1891,7 @@ msgstr[1] ""
 #, python-brace-format
 msgctxt "activity source"
 msgid "device"
-msgstr ""
+msgstr "裝置"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -1954,7 +1960,7 @@ msgstr ""
 #: openexpress/cli.py
 #, python-brace-format
 msgid "File"
-msgstr ""
+msgstr "檔案"
 
 #: openexpress/cli.py openexpress/installer.py
 #, python-brace-format
@@ -2132,7 +2138,7 @@ msgstr[1] ""
 #: openexpress/watch.py
 #, python-brace-format
 msgid "Garmin device"
-msgstr ""
+msgstr "Garmin 裝置"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -2170,21 +2176,21 @@ msgstr ""
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Device software: {text}"
-msgstr ""
+msgstr "裝置軟體：{text}"
 
 #. TRANSLATORS: `openexpress status`, after "Satellite data (experimental):": turned on
 #: openexpress/cli.py
 #, python-brace-format
 msgctxt "satellite data"
 msgid "on"
-msgstr ""
+msgstr "開"
 
 #. TRANSLATORS: `openexpress status`, after "Satellite data (experimental):": turned off
 #: openexpress/cli.py
 #, python-brace-format
 msgctxt "satellite data"
 msgid "off"
-msgstr ""
+msgstr "關"
 
 #. TRANSLATORS: `openexpress status`, after "Satellite data (experimental):"
 #: openexpress/cli.py
@@ -4407,7 +4413,7 @@ msgstr ""
 #: openexpress/cli.py
 #, python-brace-format
 msgid "device software updates"
-msgstr ""
+msgstr "裝置軟體更新"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -4691,7 +4697,7 @@ msgstr ""
 #: openexpress/cli.py
 #, python-brace-format
 msgid "update installed apps"
-msgstr ""
+msgstr "更新已安裝的應用程式"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -4951,7 +4957,7 @@ msgstr ""
 #: openexpress/connect.py
 #, python-brace-format
 msgid "Device info"
-msgstr ""
+msgstr "裝置資訊"
 
 #. TRANSLATORS: name of a server request (looking for device software updates), shown
 #. before an error
@@ -5009,7 +5015,7 @@ msgstr ""
 #: openexpress/connect.py
 #, python-brace-format
 msgid "Device sync setting"
-msgstr ""
+msgstr "裝置同步設定"
 
 #. TRANSLATORS: name of a server request (the country set on the account), shown before
 #. an error
@@ -5293,7 +5299,7 @@ msgstr ""
 #: openexpress/desktop.py
 #, python-brace-format
 msgid "Garmin Device Sync"
-msgstr ""
+msgstr "Garmin 裝置同步"
 
 #: openexpress/desktop.py
 #, python-brace-format
@@ -5438,7 +5444,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "in a sentence"
 msgid "Garmin device"
-msgstr ""
+msgstr "Garmin 裝置"
 
 #. TRANSLATORS: the words of the window while the only Garmin device on USB is one
 #. openExpress cannot use; {name}: the name it gives USB (e.g. "Garmin USB inReach");
@@ -6161,7 +6167,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "activity tile"
 msgid "Time"
-msgstr ""
+msgstr "時間"
 
 #: openexpress/gui/activities_since.py openexpress/gui/activities_year.py
 #: openexpress/gui/words.py
@@ -6175,7 +6181,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "tab"
 msgid "Activities"
-msgstr ""
+msgstr "活動"
 
 #. TRANSLATORS: shows every crash and update on the page Device Status
 #: openexpress/gui/activities_since.py openexpress/gui/status_page.py
@@ -6244,7 +6250,7 @@ msgstr ""
 #: openexpress/gui/add_to_account.py
 #, python-brace-format
 msgid "Garmin Account"
-msgstr ""
+msgstr "Garmin 帳戶"
 
 #: openexpress/gui/add_to_account.py
 #, python-brace-format
@@ -6348,7 +6354,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "tab"
 msgid "Device"
-msgstr ""
+msgstr "裝置"
 
 #: openexpress/gui/app.py openexpress/gui/detection.py openexpress/gui/start.py
 #, python-brace-format
@@ -6374,7 +6380,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "tab"
 msgid "Maps"
-msgstr ""
+msgstr "地圖"
 
 #: openexpress/gui/app.py openexpress/gui/maps_page.py
 #, python-brace-format
@@ -6418,7 +6424,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "tab"
 msgid "Music"
-msgstr ""
+msgstr "音樂"
 
 #: openexpress/gui/app.py openexpress/gui/music_page.py
 #, python-brace-format
@@ -6431,7 +6437,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "tab"
 msgid "Device Status"
-msgstr ""
+msgstr "裝置狀態"
 
 #. TRANSLATORS: while the page Device Status reads what it shows
 #: openexpress/gui/app.py openexpress/gui/status_page.py
@@ -6464,7 +6470,7 @@ msgstr ""
 #: openexpress/gui/start.py
 #, python-brace-format
 msgid "Sync"
-msgstr ""
+msgstr "同步"
 
 #: openexpress/gui/app.py
 #, python-brace-format
@@ -6575,14 +6581,14 @@ msgstr ""
 #: openexpress/gui/apps_page.py openexpress/gui/maps_page.py
 #, python-brace-format
 msgid "Update"
-msgstr ""
+msgstr "更新"
 
 #. TRANSLATORS: tooltip of the trash button of an app or map row ({name}: its name)
 #: openexpress/gui/apps_page.py openexpress/gui/courses_page.py
 #: openexpress/gui/maps_page.py openexpress/gui/music_page.py
 #, python-brace-format
 msgid "Remove {name}"
-msgstr ""
+msgstr "移除 {name}"
 
 #. TRANSLATORS: heading of the group about the order of the apps on the device (their
 #. arrangement, not a purchase or a command)
@@ -6646,7 +6652,7 @@ msgstr ""
 #: openexpress/gui/apps_page.py
 #, python-brace-format
 msgid "Search activities"
-msgstr ""
+msgstr "搜尋活動"
 
 #. TRANSLATORS: title of an expandable row in "Built-In Activities and Apps" that lists
 #. all of them
@@ -7540,7 +7546,7 @@ msgstr ""
 #: openexpress/gui/updates_page.py
 #, python-brace-format
 msgid "Device Software"
-msgstr ""
+msgstr "裝置軟體"
 
 #. TRANSLATORS: group on the device page with the rows "Apps" and "Music"
 #: openexpress/gui/device_page.py
@@ -8128,7 +8134,7 @@ msgstr ""
 #: openexpress/gui/music_page.py
 #, python-brace-format
 msgid "Music on the Device"
-msgstr ""
+msgstr "裝置上的音樂"
 
 #: openexpress/gui/music_page.py
 #, python-brace-format
@@ -8146,7 +8152,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "music"
 msgid "Files"
-msgstr ""
+msgstr "檔案"
 
 #: openexpress/gui/music_page.py
 #, python-brace-format
@@ -8967,7 +8973,7 @@ msgstr ""
 #: openexpress/gui/start.py
 #, python-brace-format
 msgid "Devices"
-msgstr ""
+msgstr "裝置"
 
 #: openexpress/gui/start.py
 #, python-brace-format
@@ -10458,7 +10464,7 @@ msgstr ""
 #, python-brace-format
 msgctxt "activity source"
 msgid "Device"
-msgstr ""
+msgstr "裝置"
 
 #: openexpress/gui/words.py
 #, python-brace-format
@@ -12672,7 +12678,7 @@ msgstr ""
 #: openexpress/netstatus.py
 #, python-brace-format
 msgid "Status unknown"
-msgstr ""
+msgstr "狀態未知"
 
 #. TRANSLATORS: state of Garmin's servers at the bottom of the side panel: they answer
 #: openexpress/netstatus.py
@@ -12726,25 +12732,25 @@ msgstr ""
 #: openexpress/netstatus.py
 #, python-brace-format
 msgid "Sign-in"
-msgstr ""
+msgstr "登入"
 
 #. TRANSLATORS: the time of an answer today, after a word: "answered at 23:41"
 #: openexpress/netstatus.py
 #, python-brace-format
 msgid "at {time}"
-msgstr ""
+msgstr "於 {time}"
 
 #. TRANSLATORS: the time of an answer on another day: "answered at 2026-10-14 23:41"
 #: openexpress/netstatus.py
 #, ignore-reused, python-brace-format
 msgid "at {date} {time}"
-msgstr ""
+msgstr "於 {date} {time}"
 
 #. TRANSLATORS: heading of the window with the state of Garmin's servers, when all is well
 #: openexpress/netstatus.py
 #, python-brace-format
 msgid "Connected to Garmin's servers"
-msgstr ""
+msgstr "已連接至 Garmin 伺服器"
 
 #. TRANSLATORS: at the bottom of the window with the state of Garmin's servers
 #: openexpress/netstatus.py
@@ -12775,7 +12781,7 @@ msgstr ""
 #: openexpress/netstatus.py
 #, python-brace-format
 msgid "server error (HTTP {status}) {at}"
-msgstr ""
+msgstr "伺服器錯誤（HTTP {status}）{at}"
 
 #: openexpress/netstatus.py
 #, python-brace-format
@@ -13035,13 +13041,13 @@ msgstr ""
 #: openexpress/readings.py
 #, python-brace-format
 msgid "Battery {status}"
-msgstr ""
+msgstr "電池{status}"
 
 #. TRANSLATORS: a sensor whose battery the account does not tell
 #: openexpress/readings.py
 #, python-brace-format
 msgid "Battery status unknown"
-msgstr ""
+msgstr "電池狀態未知"
 
 #. TRANSLATORS: when a sensor was last connected, after its battery ("Battery 80% · last
 #. connected 2 days ago"); {when}: "2 days ago", "yesterday, 23:41"…
@@ -13335,14 +13341,14 @@ msgstr ""
 #: openexpress/service.py
 #, python-brace-format
 msgid "HRV status"
-msgstr ""
+msgstr "HRV 狀態"
 
 #. TRANSLATORS: a type of data: Garmin's training status kept by the device; use the feature's
 #. name in Garmin's apps
 #: openexpress/service.py
 #, python-brace-format
 msgid "training status data"
-msgstr ""
+msgstr "訓練狀態資料"
 
 #: openexpress/service.py
 #, python-brace-format
@@ -13386,7 +13392,7 @@ msgstr ""
 #: openexpress/service.py
 #, python-brace-format
 msgid "device backup"
-msgstr ""
+msgstr "裝置備份"
 
 #: openexpress/service.py
 #, python-brace-format
@@ -13718,13 +13724,13 @@ msgstr ""
 #: openexpress/sync.py
 #, python-brace-format
 msgid "this device"
-msgstr ""
+msgstr "此裝置"
 
 #. TRANSLATORS: who made a file of Garmin Connect's queue: a product not on the account
 #: openexpress/sync.py
 #, python-brace-format
 msgid "Garmin product {number}"
-msgstr ""
+msgstr "Garmin 產品 {number}"
 
 #: openexpress/sync.py
 #, python-brace-format
@@ -13899,13 +13905,13 @@ msgstr ""
 #: openexpress/updates.py
 #, python-brace-format
 msgid "Map support file"
-msgstr ""
+msgstr "地圖支援檔案"
 
 #. TRANSLATORS: kind of update
 #: openexpress/updates.py
 #, python-brace-format
 msgid "Software"
-msgstr ""
+msgstr "軟體"
 
 #. TRANSLATORS: kind of update
 #: openexpress/updates.py
@@ -14320,7 +14326,7 @@ msgstr ""
 
 #: openexpress/data/io.github.tomaszbojanowski.OpenExpress.metainfo.xml.in
 msgid "Connect IQ apps"
-msgstr ""
+msgstr "Connect IQ 應用程式"
 
 #: openexpress/data/io.github.tomaszbojanowski.OpenExpress.metainfo.xml.in
 msgid "Music, podcasts and audiobooks"
