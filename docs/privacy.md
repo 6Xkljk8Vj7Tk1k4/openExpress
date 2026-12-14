@@ -188,7 +188,7 @@ The map data is © OpenStreetMap contributors, under the Open Database License.
 ## Files on the device
 
 - Sync never deletes your files from the device; with **Satellite Data** on it replaces the
-  satellite data files with Garmin's newer ones.
+  satellite data files with Garmin's newer ones, never a file of a format it does not know.
 - Files are deleted only when you ask for it, with the window's buttons or these commands:
   `maps install/update/remove` (old map files indicated by the server; of a map newer than the
   server knows, its files as the device lists them), `maps cleanup` (files of older map versions
@@ -276,11 +276,13 @@ Of the update server's answer:
   a device whose kind Garmin does not tell otherwise, the market segment and the connect support,
   always with the part number only, never the Unit ID.
 
-With **Satellite Data** on for a device, each sync asks `api.gcs.garmin.com` for the current
-satellite data file (for a watch such as the Forerunner 45, `CPE.BIN`; for a fēnix 8, each of its
-two files when the watch's is old enough; for an Edge 1050, its one file `GPES.bin`). The requests
-carry no account, Unit ID or other detail of the device; each file is kept in the cache for up to
-four hours, and after the server asks to wait (HTTP 429), nothing is asked until the time it gives.
+With **Satellite Data** on for a device, each sync, and the button **Update Satellite Data Now**,
+asks `api.gcs.garmin.com` for the current satellite data file (for a watch such as the Forerunner
+45, `CPE.BIN`; for a fēnix 8, each of its two files when the watch's is old enough; for an Edge
+1050, its one file `GPES.bin`; for a watch such as the Forerunner 970, its one file `CPE.BIN`). The
+requests carry no account, Unit ID or other detail of the device; each file is kept in the cache for
+up to four hours, and after the server asks to wait (HTTP 429), nothing is asked until the time it
+gives. The button asks nothing else and works without a sign-in.
 
 ## Readings of the account: sensors and solar charging
 

@@ -1881,6 +1881,23 @@ def satellite_stop_reason(why: str | None) -> str:
     return _("the device rejected the last file (CPE_BAD.bin)")
 
 
+def satellite_result(result) -> str:
+    """What was done of the satellite data (satellite.Result, not of a dry run): a line of
+    `openexpress sync`, and the toast after the button of the row Satellite Data."""
+    if result.kind == "updated":
+        # TRANSLATORS: `openexpress sync --apply`, and a toast in the window: the satellite data
+        # written to the device
+        return _("Satellite data updated ({size})").format(size=human_size(result.size))
+    if result.kind == "current":
+        # TRANSLATORS: `openexpress sync`, and a toast in the window: the device has Garmin's
+        # current file already
+        return _("Satellite data already current")
+    reason = (satellite_stop_reason(result.reason) if result.kind == "stopped"
+              else satellite_reason(result.reason))
+    # TRANSLATORS: `openexpress sync`, and a toast in the window; {reason} says why
+    return _("Satellite data not updated: {reason}").format(reason=reason)
+
+
 def satellite_subtitle(state, now: datetime, waits: bool = False, times=None) -> str:
     """The subtitle of the row Satellite Data of the device page (satellite.State): off, on
     and what is known of them now (satellite_now_words: `times`, the times in the headers of

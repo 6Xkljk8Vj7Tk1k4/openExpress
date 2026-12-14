@@ -46,10 +46,11 @@ was checked on other devices is in the table below. Other Garmin devices that co
   openExpress (experimental).
 - Installs and updates software and free maps (TopoActive, CourseView, Ski…), checked by MD5
   before they are written, and copies maps of your own.
-- Keeps the GPS satellite data current when the device syncs, on devices that already keep it in a
-  format openExpress knows (tried on the Forerunner 45, the fēnix 8 and the Edge 1050), without the
-  phone: it only refreshes the files the device already keeps, downloaded from Garmin's server
-  without your account or any detail of the device (experimental, off by default).
+- Keeps the GPS satellite data current when the device syncs, or at the press of a button without a
+  sync, on devices that already keep it in a format openExpress knows (tried on the Forerunner 45,
+  the fēnix 8 and the Edge 1050), without the phone: it only refreshes the files the device already
+  keeps, downloaded from Garmin's server without your account or any detail of the device
+  (experimental, off by default).
 - Copies courses from GPX files to the device, which turns them into courses when it is
   unplugged, without Garmin Connect; lists and removes them (experimental).
 - Installs, updates and removes Connect IQ apps, turns them on or off and puts them back in

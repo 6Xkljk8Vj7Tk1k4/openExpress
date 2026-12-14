@@ -265,14 +265,19 @@ def stop_waiting(win) -> None:
     show_stop_waiting(win, False)
 
 
-def trash_button(tooltip: str, cb) -> Gtk.Button:
-    """An icon that removes: its tooltip says what ("Remove {name}"), for a screen reader
-    too."""
-    b = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text=tooltip, valign=Gtk.Align.CENTER)
+def icon_button(icon: str, tooltip: str, cb) -> Gtk.Button:
+    """A flat button with an icon alone: its tooltip says what it does, for a screen reader too;
+    `cb` gets the button clicked (the argument of the signal; the handler holds no button)."""
+    b = Gtk.Button(icon_name=icon, tooltip_text=tooltip, valign=Gtk.Align.CENTER)
     b.update_property([Gtk.AccessibleProperty.LABEL], [tooltip])
     b.add_css_class("flat")
-    b.connect("clicked", lambda *_a: cb())
+    b.connect("clicked", lambda button: cb(button))
     return b
+
+
+def trash_button(tooltip: str, cb) -> Gtk.Button:
+    """An icon that removes: its tooltip says what ("Remove {name}")."""
+    return icon_button("user-trash-symbolic", tooltip, lambda _button: cb())
 
 
 # A task started from a button: the button spins at once, and the bar at the bottom with the

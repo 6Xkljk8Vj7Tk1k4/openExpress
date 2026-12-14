@@ -778,7 +778,8 @@ refreshes. openExpress refreshes only the files a device already keeps, in a for
 downloaded from Garmin's server as it sends them, never changed, without your account or any detail
 of the device. The device page of such a device shows **Satellite Data**; turned on, each sync gets
 Garmin's current file (kept for four hours) and writes it when the device's is due, as below (one of
-a form or a size openExpress does not know is not written, and the row says so):
+a form or a size openExpress does not know is not written, and the row says so; nor is a file of
+another format on the device ever replaced):
 
 - Older watches such as the Forerunner 45: `GARMIN/REMOTESW/CPE.BIN`, when it differs from the
   watch's. If the watch rejects it (it renames it to `CPE_BAD.bin`), openExpress turns the
@@ -796,6 +797,15 @@ a form or a size openExpress does not know is not written, and the row says so):
 - Edge 1050: only `GPES.bin`, which the file manager shows, so the row appears as soon as the
   device page is opened; written when the Edge's is older than four hours, over a direct USB
   connection. The Edge unpacks it about two minutes after it is unplugged.
+- A watch that keeps the seven days' file as `CPE.BIN` in `GARMIN/RemoteSW`, as a Forerunner 970
+  does: the same file as `GPE.bin` of a fēnix 8, written in the same way when the watch's is older
+  than a day. The watch leaves it where the file manager shows it. `CPE.BIN` is told by its
+  content: a Forerunner 45 keeps a file of another kind under that name.
+
+The button beside the switch, **Update Satellite Data Now**, does the same at once and without a
+sync: it gets Garmin's file and writes it when the device's is due. Nothing is uploaded, nothing
+else is written to the device, and you need not be signed in to Garmin Connect. A watch that
+connects as a USB drive is then to be ejected, as after a sync.
 
 With the switch on, opening the device page reads the time of the data in these files (once a
 connection; on a fēnix 8 over that direct USB connection) and the row says whether the data on
@@ -803,7 +813,9 @@ the device is current, or how old it is: in hours under a day, in days after. Cu
 older than the age from which a sync writes a newer file. When they cannot be read, the row says
 when openExpress last wrote them, never a guess. Right after a write it says when and adds that
 the device takes it in once unplugged. `openexpress status` says the same; it reads only the
-files the file manager shows and opens no direct USB connection.
+files the file manager shows and opens no direct USB connection. The
+[log](troubleshooting.md#log-file) says which of these files the device keeps, their sizes and
+formats.
 
 ## A device that stops responding
 

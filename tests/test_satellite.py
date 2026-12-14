@@ -14,7 +14,15 @@ from pathlib import Path
 
 import pytest
 import requests
-from fakes import in_language, made_up_cpe, satellite_answer, satellite_server
+from fakes import (
+    in_language,
+    made_up_cpe,
+    rx_answer,
+    rx_server,
+    satellite_answer,
+    satellite_server,
+    seven_days,
+)
 from ptp_fake import STORAGE, FakeDevice
 
 from openexpress import cli, satellite
@@ -302,7 +310,7 @@ def test_a_record_without_a_kind_is_of_the_sony_kind(tmp_path, clock):
 
 # --- files of the rxnetworks kind (a watch such as the fēnix 8) ---------------------------------
 
-GPE, GPES = satellite.RX_FILES
+GPE, GPES, _CPE = satellite.RX_FILES
 REMOTE = "GARMIN/RemoteSW"
 
 
@@ -417,34 +425,6 @@ def edge(tmp_path, clock, stamp: float, data: bytes | None = None):
     return Fenix(root, fake), device
 
 
-class RxServer:
-    """Garmin's addresses of satellite data as a test answers them, by address, each answer in
-    turn; `asked`: the addresses asked, in order."""
-
-    def __init__(self, answers: dict):
-        self.answers, self.asked = {url: list(a) for url, a in answers.items()}, []
-
-    def get(self, url, headers=None, timeout=None):
-        assert headers == {"Accept": "application/octet-stream"}
-        self.asked.append(url)
-        return self.answers[url].pop(0)
-
-
-def rx_answer(content: bytes = b"", status: int = 200, retry_after: str | None = None):
-    r = satellite_answer(content, status)
-    if retry_after is not None:
-        r.headers["retry-after"] = retry_after
-    return r
-
-
-def rx_server(monkeypatch, answers: dict) -> RxServer:
-    from openexpress import useragent
-
-    server = RxServer(answers)
-    monkeypatch.setattr(useragent, "session", lambda *a, **kw: server)
-    return server
-
-
 def hours_ago(clock, hours: float) -> float:
     return (clock.current - timedelta(hours=hours)).timestamp()
 
@@ -511,8 +491,8 @@ def test_an_edge_gets_its_gpes_bin_alone_and_ours_waits_until_it_unpacks_it(
         return [m.removeprefix("satellite data: in a session of our own: ")
                 for m in caplog.messages if m.startswith("satellite data:")]
 
-    assert said() == [(f"GPES.bin: its data 6.0 h old, written ({applog.size(len(served))}, its "
-                       "first bytes read back)")]
+    assert said() == [("GPES.bin: its data 6.0 h old, Garmin's file written "
+                       f"({applog.size(len(served))}, its first bytes read back)")]
     assert server.asked == [GPES.url] and on_watch(storage, "GPES.bin") == served
     assert storage.fake.sent(ptp.DELETE_OBJECT) == 1 and on_watch(storage, "GPE.bin") is None
     clock.current += timedelta(minutes=5)  # a sync later, plugged in all along
@@ -703,8 +683,9 @@ def test_a_newer_one_from_the_phone_is_kept(tmp_path, clock, monkeypatch, caplog
     with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
         assert satellite.update(device, storage) == satellite.Result("current")
     assert satellite.load(UNIT).on and on_watch(storage, "GPES.bin") == phone
-    assert caplog.messages == [("satellite data: in a session of our own: GPES.bin: replaced by "
-                                "another file, its data 1.0 h old, young enough")]
+    assert [m for m in caplog.messages if not m.startswith("satellite files")] == [
+        ("satellite data: in a session of our own: GPES.bin: the phone or another program had put "
+         "its own file in place of the one openExpress wrote, its data 1.0 h old, young enough")]
 
 
 def test_each_sync_says_in_one_line_what_it_found_of_each_file_and_did(
@@ -715,9 +696,8 @@ def test_each_sync_says_in_one_line_what_it_found_of_each_file_and_did(
                                               "GPES.bin": hours_ago(clock, 5)})
     satellite.update(device, storage)
     satellite.set_on(UNIT, True)
-    served = {spec.name: made_up_rx(spec, hours_ago(clock, 0.5))[0] for spec in satellite.RX_FILES}
-    rx_server(monkeypatch, {spec.url: [rx_answer(served[spec.name])]
-                            for spec in satellite.RX_FILES})
+    served = {spec.name: made_up_rx(spec, hours_ago(clock, 0.5))[0] for spec in (GPE, GPES)}
+    rx_server(monkeypatch, {spec.url: [rx_answer(served[spec.name])] for spec in (GPE, GPES)})
 
     def said() -> list[str]:
         caplog.clear()
@@ -729,7 +709,7 @@ def test_each_sync_says_in_one_line_what_it_found_of_each_file_and_did(
         return ["satellite data: in a session of our own: " + "; ".join(files)]
 
     def written(name: str) -> str:
-        return f"written ({applog.size(len(served[name]))}, its first bytes read back)"
+        return f"Garmin's file written ({applog.size(len(served[name]))}, its first bytes read back)"
 
     assert said() == session(f"GPE.bin: its data 30.0 h old, {written('GPE.bin')}",
                              f"GPES.bin: its data 5.0 h old, {written('GPES.bin')}")
@@ -1316,3 +1296,467 @@ def test_the_line_of_status_reads_the_files_a_device_shows(tmp_path, clock):
     assert (english, polish) == (
         f"Satellite data (experimental): on{NB}· the data on the device is 6 hours old",
         f"Dane satelitarne (eksperymentalne): włączone{NB}· dane na urządzeniu mają 6 godzin")
+
+
+# --- what the log says of the folder ------------------------------------------------------------
+
+FILES_SAID = "satellite files in GARMIN/RemoteSW"
+SENSOR = "6B00000012345678.GCD"  # a name with a long number, as a sensor's software has
+
+
+def opened_page(storage, device, in_the_window, monkeypatch):
+    """The way of the user: the device page opened (read_diagnostics: its work in the
+    background, then what it shows, with the reading of the hidden folders). Garmin is never
+    asked. The window and its session."""
+    from fakes import RunNow
+    from fakes import window as stand_in
+
+    from openexpress import diagnostics, service
+    from openexpress.gui import device_page
+
+    monkeypatch.setattr(diagnostics, "at_open", lambda device, storage: None)
+    in_the_window("read_journal", lambda win: None)
+    in_the_window("status_row", lambda win, group=None: None)
+    in_the_window("count_again", lambda win, s: None)
+    s = service.DeviceSession(storage=storage, device=device, settings=None, client=None)
+    background = []
+    win = stand_in(session=s, progress=None, sections={}, run_task=RunNow(),
+                   load_section=lambda key, force=False: None,
+                   _check_updates_quietly=lambda: None,
+                   in_background=lambda fn, done, failed=None: background.append((fn, done)))
+    win.satellite_row = device_page.satellite_row(win)
+    device_page.read_diagnostics(win)
+    (work, done), = background
+    done(work())
+    return win, s
+
+
+def shows(tmp_path, files: dict[str, bytes], hidden: dict[str, bytes] | None = None):
+    """A watch whose GARMIN/RemoteSW shows `files` and hides `hidden`: the folder on disk is the
+    ordinary listing, the fake device both over a PTP session of our own."""
+    root = tmp_path / "device"
+    fake = Recording()
+    (root / REMOTE).mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (root / REMOTE / name).write_bytes(content)
+        fake.add(f"{REMOTE}/{name}", content)
+    for name, content in (hidden or {}).items():
+        fake.add(f"{REMOTE}/{name}", content, hidden=True)
+    device = types.SimpleNamespace(unit_id=UNIT, part_number="006-B0000-00",
+                                   software_version_str="1.00")
+    return Fenix(root, fake), device
+
+
+def files_said(caplog) -> list[str]:
+    return [m.removeprefix(FILES_SAID) for m in caplog.messages if m.startswith(FILES_SAID)]
+
+
+def _bytes(n: int) -> str:
+    from openexpress import applog
+
+    return applog.size(n)
+
+
+@pytest.mark.needs_display
+@pytest.mark.parametrize("make, words", [
+    (lambda stamp: made_up_rx(GPE, stamp)[0] + b"\x11\x22\x33\x44",
+     "rxnetworks (gzip, 4 bytes after it), its data 26.0 h old"),
+    (lambda stamp: made_up_rx(GPE, stamp)[0], "rxnetworks (gzip), its data 26.0 h old"),
+    (lambda stamp: made_up_rx(GPE, stamp)[1], "rxnetworks (unpacked), its data 26.0 h old"),
+    (lambda stamp: made_up_rx(GPE, stamp)[0][:-900],
+     "rxnetworks (gzip, cut short), its data 26.0 h old"),
+    (lambda stamp: made_up_cpe(), "sony"),
+    (lambda stamp: made_up_cpe()[:-1], "sony, not of the form known"),
+    (lambda stamp: b"\xb5\x62\x13\x20" + bytes(96), "u-blox"),
+    (lambda stamp: bytes(257) + b"ustar" + bytes(250), "tar"),
+    (lambda stamp: b"\x0a\x0b\x0c\x0d" + bytes(50), "unknown, starts with 0a 0b 0c 0d"),
+    (lambda stamp: b"", "empty"),
+], ids=["gzip-and-4-bytes", "gzip", "unpacked", "gzip-cut", "sony", "sony-spoilt", "u-blox",
+        "tar", "unknown", "empty"])
+def test_the_opening_says_in_the_log_the_format_of_the_file_the_watch_shows(
+        tmp_path, clock, never_garmin, in_the_window, monkeypatch, caplog, make, words):
+    data = make(hours_ago(clock, 26))
+    storage, device = shows(tmp_path, {"CPE.BIN": data, "nvstg.dat": b"made up"})
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        opened_page(storage, device, in_the_window, monkeypatch)
+    assert files_said(caplog)[0] == (f": CPE.BIN {_bytes(len(data))}, {words}; nvstg.dat 7 B; "
+                                     "hidden files not looked at")
+
+
+@pytest.mark.needs_display
+def test_a_name_not_known_is_said_by_its_kind_alone_and_the_filter_changes_nothing(
+        tmp_path, clock, never_garmin, in_the_window, monkeypatch, caplog):
+    from openexpress import applog
+
+    storage, device = shows(tmp_path, {
+        "CPE.BIN": made_up_rx(GPE, hours_ago(clock, 3))[0], SENSOR: b"made up",
+        "12345678.GCD": b"made up", "3000000045": b"made up", "x.3000000045": b"made up"})
+    with caplog.at_level(logging.INFO, logger="openexpress"):
+        opened_page(storage, device, in_the_window, monkeypatch)
+    said = files_said(caplog)[0]
+    assert said.endswith("; 4 other files (2 .GCD, 2 of another kind); hidden files not looked at")
+    for name in (SENSOR, "12345678", str(UNIT)):
+        assert name not in caplog.text
+    assert applog.redact(said) == said
+
+
+@pytest.mark.needs_display
+def test_a_session_of_our_own_says_the_hidden_files_too(tmp_path, clock, never_garmin,
+                                                         in_the_window, monkeypatch, caplog):
+    gpe = made_up_rx(GPE, hours_ago(clock, 10))[1]
+    storage, device = shows(tmp_path, {"CPE.bin": b"\xb5\x62\x13\x20" + bytes(96)},
+                            hidden={"GPE.bin": gpe, SENSOR: b"made up"})
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        opened_page(storage, device, in_the_window, monkeypatch)
+    assert storage.sessions == 1
+    assert {operation for operation, _ in storage.fake.calls} <= READ_ONLY
+    assert files_said(caplog) == [
+        ": CPE.bin 100 B, u-blox; hidden files not looked at",
+        (f", the hidden ones too: CPE.bin 100 B, u-blox; GPE.bin {_bytes(len(gpe))} hidden, "
+         "rxnetworks (unpacked), its data 10.0 h old; 1 other file (1 .GCD)")]
+
+
+@pytest.mark.needs_display
+def test_the_files_shown_are_said_once_a_connection_and_again_when_they_changed(
+        tmp_path, clock, never_garmin, in_the_window, monkeypatch, caplog):
+    storage, device = shows(tmp_path, {"nvstg.dat": b"made up"})
+    storage.ptp = False
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        opened_page(storage, device, in_the_window, monkeypatch)
+        opened_page(storage, device, in_the_window, monkeypatch)
+        assert len(files_said(caplog)) == 1
+        (storage.root / REMOTE / "nvstg.dat").write_bytes(b"made up, longer")
+        plugged_in_again(storage)
+        opened_page(storage, device, in_the_window, monkeypatch)
+    assert files_said(caplog) == [": nvstg.dat 7 B; hidden files not looked at",
+                                  ": nvstg.dat 15 B; hidden files not looked at"]
+
+
+@pytest.mark.needs_display
+def test_a_test_drive_has_the_line_and_nothing_else(tmp_path, clock, never_garmin, in_the_window,
+                                                     monkeypatch, caplog):
+    """A USB drive taken for a Garmin drive for testing: its files are said (a drive hides
+    none), it is offered nothing and nothing is written."""
+    storage, device = shows(tmp_path, {"CPE.BIN": made_up_cpe()})
+    storage.mass_storage = storage.test_drive = True
+    storage.exclusive_ptp = lambda: pytest.fail("no PTP session on a USB drive")
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        win, s = opened_page(storage, device, in_the_window, monkeypatch)
+    assert files_said(caplog) == [f": CPE.BIN {_bytes(CPE_SIZE)}, sony"]
+    assert s.satellite is None and not win.satellite_row.get_visible()
+    assert storage.writes == [] and satellite.load(UNIT) is None
+
+
+@pytest.mark.needs_display
+def test_a_device_without_the_folder_has_no_line_of_it(tmp_path, clock, never_garmin,
+                                                        in_the_window, monkeypatch, caplog):
+    storage, device = watch(tmp_path, {"GARMIN/GarminDevice.xml": b"made up"})
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        opened_page(storage, device, in_the_window, monkeypatch)
+    assert files_said(caplog) == []
+
+
+@pytest.mark.needs_display
+def test_a_file_that_cannot_be_read_for_the_log_takes_nothing_from_the_row(
+        tmp_path, clock, never_garmin, in_the_window, monkeypatch, caplog):
+    storage, device = shows(tmp_path, {"CPE.BIN": b"made up",
+                                       "GPES.bin": made_up_rx(GPES, hours_ago(clock, 2))[1]})
+    read = storage.read
+
+    def refuses_one(path):
+        if path.endswith("CPE.BIN"):
+            raise DeviceError("made-up: the device refused the read")
+        return read(path)
+
+    storage.read = refuses_one
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        win, _s = opened_page(storage, device, in_the_window, monkeypatch)
+    assert win.satellite_row.get_visible()
+    assert files_said(caplog) == [": not read (DeviceError)"]
+
+
+def test_a_sync_says_the_files_as_it_found_them_before_it_writes(tmp_path, clock, monkeypatch,
+                                                                 caplog):
+    storage, device = edge(tmp_path, clock, hours_ago(clock, 6))
+    on_since(clock, 6, names=("GPES.bin",))
+    rx_server(monkeypatch, {GPES.url: [rx_answer(made_up_rx(GPES, hours_ago(clock, 0))[0])]})
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        assert satellite.update(device, storage).kind == "updated"
+    assert files_said(caplog) == [
+        (f", the hidden ones too: GPES.bin {_bytes(RX_SIZES['GPES.bin'])}, rxnetworks "
+         "(unpacked), its data 6.0 h old; 1 other file (1 .zip)")]
+
+
+# --- CPE.BIN of the rxnetworks kind (a watch such as the Forerunner 970) ------------------------
+
+ADDED = b"\x11\x22\x33\x44"  # what the watch adds to the end of the file once it has taken it
+
+
+def fr970(tmp_path, clock, hours: float, data: bytes | None = None):
+    """A watch that shows CPE.BIN as Garmin serves the seven days' file (gzip), with four bytes
+    of its own after it; the data `hours` old, or the file `data`."""
+    if data is None:
+        data = seven_days(hours_ago(clock, hours), 3) + ADDED
+    return shows(tmp_path, {"CPE.BIN": data, SENSOR: b"made up", "nvstg.dat": b"made up"})
+
+
+def taken(storage, name: str = "CPE.BIN") -> None:
+    """Unplugged, the file taken (the watch adds its four bytes, the file stays shown) and plugged
+    in again."""
+    storage.fake.objects[storage.fake.handle(f"{REMOTE}/{name}")].data += ADDED
+    shown_as_kept(storage)
+    plugged_in_again(storage)
+
+
+def shown_as_kept(storage) -> None:
+    """The ordinary listing shows what the watch keeps now."""
+    for path in (storage.root / REMOTE).iterdir():
+        path.unlink()
+    for name in storage.fake.names(REMOTE, hidden=False):
+        (storage.root / REMOTE / name).write_bytes(on_watch(storage, name))
+
+
+@pytest.mark.needs_display
+def test_a_watch_that_shows_cpe_bin_of_the_rxnetworks_kind_is_offered_it_at_the_opening(
+        tmp_path, clock, never_garmin, in_the_window, monkeypatch):
+    storage, device = fr970(tmp_path, clock, 30)
+    win, s = opened_page(storage, device, in_the_window, monkeypatch)
+    assert win.satellite_row.get_visible() and not win.satellite_row.get_active()
+    assert win.satellite_row.get_subtitle() == (
+        f"Experimental{NB}· when on, each sync updates it")
+    assert (s.satellite.kind, list(s.satellite.files)) == (satellite.RXNETWORKS, ["CPE.BIN"])
+    assert storage.sessions == 0  # read through the file manager
+    win.satellite_row.set_active(True)
+    win, _s = opened_page(storage, device, in_the_window, monkeypatch)
+    assert win.satellite_row.get_subtitle() == (
+        f"Experimental{NB}· the data on the device is 1 day old")
+    assert storage.sessions == 0
+
+
+@pytest.mark.needs_display
+@pytest.mark.parametrize("data", [
+    b"\xb5\x62\x13\x20" + bytes(310_292), b"CPE_GPS.BIN" + bytes(246) + b"ustar" + bytes(99_738),
+    b"\x0a\x0b\x0c\x0d" + bytes(99_996), gzip.compress(bytes(range(256)) * 900, mtime=0)
+    + bytes(70_000)], ids=["u-blox", "tar", "unknown", "gzip-of-something-else"])
+def test_cpe_bin_of_another_kind_is_never_offered(tmp_path, clock, never_garmin, in_the_window,
+                                                   monkeypatch, data):
+    storage, device = fr970(tmp_path, clock, 0, data)
+    win, _s = opened_page(storage, device, in_the_window, monkeypatch)
+    assert not win.satellite_row.get_visible() and satellite.load(UNIT) is None
+    assert storage.fake.sent(ptp.DELETE_OBJECT) == 0 and storage.writes == []
+
+
+@pytest.mark.needs_display
+def test_cpe_bin_of_a_forerunner_45_is_still_of_its_own_kind(tmp_path, clock, never_garmin,
+                                                              in_the_window, monkeypatch):
+    storage, device = fr970(tmp_path, clock, 0, made_up_cpe())
+    _win, s = opened_page(storage, device, in_the_window, monkeypatch)
+    assert s.satellite == satellite.State(kind=satellite.SONY)
+
+
+@pytest.mark.needs_display
+def test_turned_on_in_the_window_the_next_sync_writes_cpe_bin_anew(
+        tmp_path, clock, in_the_window, monkeypatch, device_root):
+    """The way of the user: the page opened, the switch turned on, the Sync button; unplugged,
+    the watch takes the file; the page opened again says the data is current."""
+    from fakes import RunNow, SyncAccount
+    from fakes import window as stand_in
+
+    from openexpress import service, sync
+    from openexpress.device.xmldevice import parse
+    from openexpress.gui import app
+    from openexpress.settings import Settings
+
+    storage, _device = fr970(tmp_path, clock, 30)
+    assert storage.root == device_root  # the files of the test device beside them
+    device = parse(storage.read("GARMIN/GarminDevice.xml"))
+    win, _s = opened_page(storage, device, in_the_window, monkeypatch)
+    win.satellite_row.set_active(True)
+    state = sync.SyncState(device.unit_id)
+    state.mark_completed(sync.ACTIVITY_TYPE, "2026-10-01-10-00-00.fit")
+    state.save()
+    served = seven_days(hours_ago(clock, 1), 7)
+    server = rx_server(monkeypatch, {GPE.url: [rx_answer(served)]})
+    said = []
+    win = stand_in(session=service.DeviceSession(storage, device, Settings(), SyncAccount()),
+                   run_task=RunNow(), progress=lambda *a: None, toast=said.append,
+                   satellite_row=win.satellite_row,
+                   satellite_update_button=win.satellite_update_button,
+                   _show_last_sync=lambda: None,
+                   _count_activities_again=lambda: None)
+    win.session.satellite = satellite.load(device.unit_id)
+    app.MainWindow.start_sync(win)
+    assert said == ["Sync finished"] and server.asked == [GPE.url]
+    assert on_watch(storage, "CPE.BIN") == served
+    assert storage.fake.names(REMOTE).count("CPE.BIN") == 1
+    taken(storage)
+    clock.current += timedelta(hours=2)
+    win, _s = opened_page(storage, device, in_the_window, monkeypatch)
+    assert win.satellite_row.get_subtitle() == (
+        f"Experimental{NB}· the data on the device is current")
+
+
+def on_with_cpe(tmp_path, clock, monkeypatch, hours: float = 30):
+    """A watch with CPE.BIN `hours` old, offered and turned on, and Garmin's next three files."""
+    storage, device = fr970(tmp_path, clock, hours)
+    satellite.seen(device, storage)
+    satellite.set_on(UNIT, True)
+    served = [seven_days(hours_ago(clock, 1 - 26 * n), n + 5) for n in range(3)]
+    return storage, device, rx_server(monkeypatch, {GPE.url: [rx_answer(s) for s in served]}), \
+        served
+
+
+def test_cpe_bin_young_enough_is_neither_asked_for_nor_written(tmp_path, clock, monkeypatch):
+    storage, device, server, _served = on_with_cpe(tmp_path, clock, monkeypatch, 20)
+    before = on_watch(storage, "CPE.BIN")
+    assert satellite.update(device, storage) == satellite.Result("current")
+    assert server.asked == [] and on_watch(storage, "CPE.BIN") == before
+
+
+def test_cpe_bin_with_bytes_added_is_taken_and_written_anew_when_due(tmp_path, clock, monkeypatch,
+                                                                     caplog):
+    storage, device, server, served = on_with_cpe(tmp_path, clock, monkeypatch)
+    assert satellite.update(device, storage).kind == "updated"
+    taken(storage)
+    clock.current += timedelta(hours=2)
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        assert satellite.update(device, storage) == satellite.Result("current")
+    assert caplog.messages[-1] == ("satellite data: in a session of our own: CPE.BIN: taken (ours, "
+                                   "4 bytes added), its data 3.0 h old, young enough")
+    clock.current += timedelta(hours=24)
+    assert satellite.update(device, storage).kind == "updated"
+    assert on_watch(storage, "CPE.BIN") == served[1] and satellite.load(UNIT).on
+
+
+def test_cpe_bin_left_as_written_turns_it_off_when_due_again(tmp_path, clock, monkeypatch):
+    storage, device, server, served = on_with_cpe(tmp_path, clock, monkeypatch)
+    assert satellite.update(device, storage).kind == "updated"
+    plugged_in_again(storage)  # the watch left it as it was
+    assert satellite.update(device, storage) == satellite.Result("current")  # too soon to tell
+    clock.current += timedelta(hours=24)
+    assert satellite.update(device, storage) == satellite.Result(
+        "stopped", reason=satellite.NOT_TAKEN)
+    assert on_watch(storage, "CPE.BIN") == served[0] and len(server.asked) == 1
+
+
+@pytest.mark.parametrize("name", ["GPE.bin", "GPES.bin", "CPE.BIN"])
+@pytest.mark.parametrize("hidden", [False, True], ids=["shown", "hidden"])
+def test_a_file_of_another_format_in_its_place_is_never_replaced(tmp_path, clock, monkeypatch,
+                                                                  caplog, name, hidden):
+    from openexpress.gui import words
+
+    other = b"\xb5\x62\x13\x20" + bytes(99_996)
+    storage, device = shows(tmp_path, {} if hidden else {name: other},
+                            {name: other} if hidden else None)
+    on_since(clock, 50, names=(name,))
+    monkeypatch.setattr(satellite, "_fetch", lambda *a, **kw: pytest.fail("Garmin was asked"))
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        assert satellite.update(device, storage) == satellite.Result("failed",
+                                                                     reason=satellite.FORMAT)
+    assert on_watch(storage, name) == other
+    assert storage.fake.sent(ptp.DELETE_OBJECT) == 0 and storage.fake.sent(ptp.SEND_OBJECT) == 0
+    assert caplog.messages[-1] == ("satellite data: in a session of our own: "
+                                   f"{name}: of another format, left as it is")
+    state = satellite.load(UNIT)
+    assert state.on and words.satellite_subtitle(state, clock.current) == (
+        f"Experimental{NB}· not updated: Garmin's file is not in the format the device has")
+
+
+@pytest.mark.parametrize("other", [
+    b"\xb5\x62\x13\x20" + bytes(CPE_SIZE - 4), b"\xb5\x62\x13\x20" + bytes(99_996),
+    seven_days(1_794_500_000)], ids=["its-size", "another-size", "rxnetworks"])
+def test_a_forerunner_45_whose_cpe_bin_is_of_another_format_keeps_it(tmp_path, clock, monkeypatch,
+                                                                     other):
+    storage, device = watch(tmp_path, {CPE: made_up_cpe(1)})
+    satellite.seen(device, storage)
+    satellite.set_on(UNIT, True)
+    (storage.root / CPE).write_bytes(other)
+    server = satellite_server(monkeypatch, satellite_answer(made_up_cpe(2)))
+    assert satellite.update(device, storage, apply=False) == satellite.Result(
+        "failed", reason=satellite.FORMAT)
+    assert satellite.update(device, storage) == satellite.Result("failed",
+                                                                 reason=satellite.FORMAT)
+    assert storage.writes == [] and on_device(storage) == other and server.asked == 0
+
+
+def test_the_files_of_the_two_kinds_called_cpe_bin_do_not_take_each_others_place_in_the_cache(
+        tmp_path, clock, monkeypatch):
+    """Two watches synced in turn within 4 hours: each file of Garmin's is asked for once; the one
+    of the seven days also for a watch that keeps it as GPE.bin."""
+    new, device = fr970(tmp_path / "970", clock, 30)
+    old, fr45 = watch(tmp_path / "45", {CPE: made_up_cpe(1)})
+    eight, fenix8 = shows(tmp_path / "8", {}, {"GPE.bin": made_up_rx(GPE, hours_ago(clock, 30))[1]})
+    fr45.unit_id, fenix8.unit_id = UNIT + 1, UNIT + 2
+    satellite.seen(device, new)
+    satellite.seen(fr45, old)
+    satellite.update(fenix8, eight)
+    for unit in (UNIT, UNIT + 1, UNIT + 2):
+        satellite.set_on(unit, True)
+    server = rx_server(monkeypatch, {
+        GPE.url: [rx_answer(seven_days(hours_ago(clock, 1)))],
+        satellite.URL: [satellite_answer(made_up_cpe(2))]})
+    assert satellite.update(device, new).kind == "updated"
+    assert satellite.update(fr45, old).kind == "updated"
+    assert satellite.update(fenix8, eight).kind == "updated"
+    new.fake.objects.pop(new.fake.handle(f"{REMOTE}/CPE.BIN"))  # deleted by its owner
+    (old.root / CPE).unlink()
+    plugged_in_again(new)
+    assert satellite.update(device, new).kind == "updated"
+    assert satellite.update(fr45, old).kind == "updated"
+    assert server.asked == [GPE.url, satellite.URL]
+
+
+# --- updated alone, from the row ----------------------------------------------------------------
+
+
+@pytest.mark.needs_display
+def test_a_drive_updated_from_the_row_is_offered_to_be_ejected(tmp_path, clock, in_the_window,
+                                                                monkeypatch):
+    """A Forerunner 45 (a USB drive): the button writes Garmin's file, then the question to eject
+    the drive, as after a sync; the same file again: no question."""
+    from fakes import RunNow
+
+    storage, device = watch(tmp_path, {CPE: made_up_cpe(1)})
+    storage.mass_storage = True
+    win, s = opened_page(storage, device, in_the_window, monkeypatch)
+    said, ejecting = [], []
+    win.toast, win.ask_to_eject = said.append, ejecting.append
+    win.run_task = RunNow()
+    win.satellite_row.set_active(True)
+    satellite_server(monkeypatch, satellite_answer(made_up_cpe(2)))
+    button = win.satellite_update_button
+    button.emit("clicked")
+    assert on_device(storage) == made_up_cpe(2) and ejecting == [s]
+    button.emit("clicked")
+    assert said == [f"Satellite data updated (63.5{NB}kB)", "Satellite data already current"]
+    assert ejecting == [s] and win.run_task.written
+
+
+@pytest.mark.needs_display
+def test_the_button_says_of_each_file_what_the_opening_said_and_what_became_of_it(
+        tmp_path, clock, in_the_window, monkeypatch, caplog):
+    """A watch with a u-blox CPE.bin and, where openExpress once wrote GPES.bin, a file the phone
+    gave it since: the list before the download names the format of every file as the opening's
+    does, and the line of the update says who replaced whose file and what was written."""
+    from fakes import RunNow
+
+    storage, device = fenix(tmp_path, clock, {"GPE.bin": hours_ago(clock, 3),
+                                              "GPES.bin": hours_ago(clock, 23.2)})
+    satellite.save(UNIT, satellite.State(on=True, kind=satellite.RXNETWORKS, files={
+        "GPE.bin": {"time": int(hours_ago(clock, 3))},
+        "GPES.bin": {"time": int(hours_ago(clock, 600)), "pending": True, "sha": "0" * 64,
+                     "raw": "1" * 64, "size": 13_000, "connection": "an earlier one"}}))
+    served = made_up_rx(GPES, hours_ago(clock, 1))[0]
+    rx_server(monkeypatch, {GPES.url: [rx_answer(served)]})
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        win, _s = opened_page(storage, device, in_the_window, monkeypatch)
+        win.toast, win.run_task = (lambda text: None), RunNow()
+        win.satellite_update_button.emit("clicked")
+    shown, opening_said, button_said = files_said(caplog)
+    assert "CPE.bin 100 B, u-blox" in shown
+    assert button_said == opening_said
+    assert caplog.messages[-1] == (
+        "satellite data: in a session of our own: GPE.bin: its data 3.0 h old, young enough; "
+        "GPES.bin: the phone or another program had put its own file in place of the one "
+        "openExpress wrote, its data 23.2 h old, Garmin's file written "
+        f"({_bytes(len(served))}, its first bytes read back)")

@@ -2073,6 +2073,48 @@ def satellite_server(monkeypatch, *answers) -> SatelliteServer:
     return server
 
 
+def seven_days(stamp: float, n: int = 1) -> bytes:
+    """Garmin's file of the rxnetworks kind for seven days (GPE.bin, and CPE.BIN of a Forerunner
+    970) as it serves it: gzip, of the size Garmin's has had so far, its data (made at `stamp`)
+    made up, packed to about four fifths."""
+    import gzip
+    import random
+
+    from openexpress import satellite
+
+    raw = (b"\x01\x00" + int(stamp).to_bytes(4, "big") + satellite.RX_HEADER
+           + random.Random(n).randbytes(174_000))
+    return gzip.compress(raw + bytes(213_108 - len(raw)), mtime=0)
+
+
+class RxServer:
+    """Garmin's addresses of satellite data as a test answers them, by address, each answer in
+    turn; `asked`: the addresses asked, in order."""
+
+    def __init__(self, answers: dict):
+        self.answers, self.asked = {url: list(a) for url, a in answers.items()}, []
+
+    def get(self, url, headers=None, timeout=None):
+        assert headers == {"Accept": "application/octet-stream"}
+        self.asked.append(url)
+        return self.answers[url].pop(0)
+
+
+def rx_answer(content: bytes = b"", status: int = 200, retry_after: str | None = None):
+    r = satellite_answer(content, status)
+    if retry_after is not None:
+        r.headers["retry-after"] = retry_after
+    return r
+
+
+def rx_server(monkeypatch, answers: dict) -> RxServer:
+    from openexpress import useragent
+
+    server = RxServer(answers)
+    monkeypatch.setattr(useragent, "session", lambda *a, **kw: server)
+    return server
+
+
 # --- another openExpress process with a USB session of its own (device.session_mark) -------
 
 _OTHER_SESSION = """
