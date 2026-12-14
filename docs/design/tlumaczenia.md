@@ -45,7 +45,7 @@ Less work at each release: Hosted Weblate (D1).
    keeps its rule (a new text and its Polish in one commit) and is edited in the repository
    only (D5).
 2. **`po/LINGUAS`**, kept by the project, not by Weblate's add-on: a language is added by hand,
-   as a rule once it translates at least 90% of the template of a release. Its
+   as a rule once it translates at least 80% of the template of a release. Its
    `po/<language>.po` may come from Weblate before; a test holds that every language listed has
    its file and that Polish is listed. French was listed before that threshold, so that its
    translator sees the work in a release (what is not translated yet stays in English). The add-on

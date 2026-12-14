@@ -25,7 +25,7 @@ GitHub account:
 - **Sending**: Weblate sends the translations to this repository in a pull request, merged
   before each release: the tests are run then. Weblate also brings each new text of the
   template into your language.
-- **In a release**: as a rule a language goes into the program once at least 90% of its texts are
+- **In a release**: as a rule a language goes into the program once at least 80% of its texts are
   translated; the project then adds it to `po/LINGUAS` (Weblate does not). Untranslated texts stay
   in English.
 
