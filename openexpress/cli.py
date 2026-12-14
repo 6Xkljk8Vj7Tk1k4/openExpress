@@ -1372,7 +1372,7 @@ def _satellite_status(unit_id: int | None, now, storage=None) -> str | None:
         times = None
         if storage is not None and state.kind == satellite.RXNETWORKS:
             try:
-                times = satellite.shown_times(storage)
+                times = satellite.shown_times(storage, state)
             except DeviceNotResponding:
                 raise
             except (DeviceError, OSError) as e:

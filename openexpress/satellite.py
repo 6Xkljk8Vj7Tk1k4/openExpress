@@ -12,7 +12,13 @@ as Garmin sends them, never changed, to a watch that already keeps them in a for
   name and keep its size and the tail of its content): the old file deleted, ours written, its
   first bytes read back. Written only when the device's file is older than its RxFile.fresh and
   Garmin's is newer; the device unpacks the file once it is unplugged (a fēnix 8 within seconds,
-  an Edge 1050 a few minutes later; plugged in again before, it waits).
+  an Edge 1050 a few minutes later; plugged in again before, it waits);
+* CPE.BIN in GARMIN/RemoteSW of the rxnetworks kind, as a Forerunner 970 keeps it: shown, and left
+  as Garmin serves it, with four bytes the watch adds once it has taken it. It is Garmin's file of
+  GPE.bin under another name, written as GPE.bin is.
+
+A file is told by its content, never by its name: CPE.BIN is of either kind, or of one not written
+here (u-blox, a tar archive). A file of another format in the place of one known is never replaced.
 
 Only a device that had such a file of its own is offered it; seen once, it is remembered
 (devices/<unit ID>/satellite.json in the data folder), also after the file is gone. Files of the
@@ -37,7 +43,7 @@ import re
 import time
 import zlib
 from collections import Counter
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from email.utils import parsedate_to_datetime
 
 from openexpress import applog, cache, paths
@@ -76,13 +82,15 @@ BLOCKED_FOR = 3600  # after a 429 that gives no time
 @dataclass(frozen=True)
 class RxFile:
     """A file of the rxnetworks kind: its name as Garmin Express and the phone write it, its
-    address, the sizes it may have unpacked (from, to: the last not included), and how old the
-    device's may be before it is written again."""
+    address, the sizes it may have unpacked (from, to: the last not included), how old the
+    device's may be before it is written again, and its name in the cache, of two that are the
+    same file of Garmin's the same."""
 
     name: str
     url: str
     sizes: tuple[int, int]
     fresh: int
+    kept_as: str
 
 
 KIB = 1024
@@ -90,13 +98,15 @@ RX_FILES = (
     # Its data cover 7 days; the phone was seen to leave it for more than 8 hours. 213,108 bytes
     # unpacked so far: taken from 64 KiB to 1 MiB, never in the range of GPES.bin.
     RxFile("GPE.bin", "https://api.gcs.garmin.com/ephemeris/cpe/rxnetworks/bytes?coverage=DAYS_7",
-           (64 * KIB, 1024 * KIB), 24 * 3600),
+           (64 * KIB, 1024 * KIB), 24 * 3600, "GPE.bin"),
     # Its data cover 12 hours; the phone gives a new one every few hours. 15,976 bytes unpacked
     # so far: taken from 4 KiB to 64 KiB.
     RxFile("GPES.bin",
            "https://api.gcs.garmin.com/ephemeris/cpe/rxnetworks/bytes?coverage=HOURS_12",
-           (4 * KIB, 64 * KIB), 4 * 3600),
+           (4 * KIB, 64 * KIB), 4 * 3600, "GPES.bin"),
 )
+# The file of GPE.bin as a Forerunner 970 keeps it, by the name of the Sony kind.
+RX_FILES += (replace(RX_FILES[0], name=NAME),)
 # The time of the data of Garmin's file: made at most this long ago (Garmin makes them anew every
 # few hours, kept 4 hours), at most this far ahead of this computer's clock.
 RX_AGE = 2 * 24 * 3600
@@ -161,10 +171,11 @@ class State:
     stopped: bool = False  # turned off because the device did not take a file written
     # Why the last sync with it on did not update it (Result.reason); None: it did.
     error: str | None = None
-    kind: str = SONY  # SONY (CPE.BIN) or RXNETWORKS (GPE.bin, GPES.bin)
+    kind: str = SONY  # SONY (CPE.BIN) or RXNETWORKS (GPE.bin, GPES.bin, CPE.BIN)
     # RXNETWORKS: of each file found on the device (by its name), what is known: "time" (in the
     # header of the device's file as last read, or of ours as written), "pending" (ours written
-    # and not seen taken yet), "sha" and "raw" (of ours, as written and unpacked), "connection"
+    # and not seen taken yet), "sha" and "raw" (of ours, as written and unpacked), "size" (as
+    # written), "connection"
     # (history.connection_key at the write), "gone" (times in a row ours was not there).
     files: dict | None = None
     why: str | None = None  # why it turned itself off: NOT_TAKEN, GONE_TWICE; None: CPE_BAD.bin
@@ -185,7 +196,7 @@ class Result:
     reason: str | None = None
 
 
-FORMAT = "format"  # Garmin's file is not of the format known
+FORMAT = "format"  # Garmin's file, or the device's in its place, is not of the format known
 WRITE = "write"  # the file could not be written to the device
 HIDDEN = "hidden"  # the device's hidden files cannot be reached (no PTP session here)
 WAIT = "wait:"  # Garmin's server asked to wait: then the time (a Unix time) until when
@@ -266,6 +277,15 @@ def _read(storage, name: str) -> bytes | None:
     if not size_known(storage.size(path)):
         return None
     return storage.read(path)
+
+
+def _of_another_format(storage) -> bool:
+    """Whether the device keeps, as CPE.BIN, a file that does not begin as one of the Sony kind
+    does (one cut short still does): never replaced."""
+    path = f"{FOLDER}/{NAME}"
+    if not storage.size(path):
+        return False
+    return storage.read_start(path, len(START)) != START
 
 
 def _rejected(unit_id: int, state: State, storage, current: bytes | None,
@@ -449,6 +469,9 @@ def update(device, storage, apply: bool = True) -> Result | None:
         return Result("stopped")
     if not state.on:
         return None
+    if _of_another_format(storage):
+        log.info("satellite data: %s on the device is of another format, left as it is", NAME)
+        return _failed(unit, state, FORMAT, apply)
     try:
         data = download()
     except NotUpdated as e:
@@ -509,7 +532,7 @@ def _rx_items(session):
 # The files of GARMIN/RemoteSW the log names; any other, whose name may hold a long number, is
 # said by its kind alone. Each but nvstg.dat (the receiver's own state) is looked into for its
 # format, up to the largest size a file of satellite data may have.
-NAMED = {name.casefold() for name in (NAME, REJECTED, "EPO.BIN", "nvstg.dat",
+NAMED = {name.casefold() for name in (REJECTED, "EPO.BIN", "nvstg.dat",
                                       *(spec.name for spec in RX_FILES))}
 LOOKED_INTO = NAMED - {"nvstg.dat"}
 _KIND = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,3}$")
@@ -606,16 +629,17 @@ def _named(items, name: str) -> list:
     return [i for i in items if not i.is_dir and i.name.casefold() == name.casefold()]
 
 
-def _shown_rx(storage) -> dict[str, dict]:
+def _shown_rx(storage, names=None) -> dict[str, dict]:
     """The files of the rxnetworks kind that the ordinary listing of GARMIN/RemoteSW shows, each of
-    a size it may have and of the kind by its header: {name: {"time": the time in its header}}."""
+    a size it may have and of the kind by its header: {name: {"time": the time in its header}};
+    with `names`, those alone are read."""
     found: dict[str, dict] = {}
     if storage.resolve(RX_FOLDER) is None:
         return found
     shown = {e.name.casefold(): e.name for e in storage.listdir(RX_FOLDER) if not e.is_dir}
     for spec in RX_FILES:
         name = shown.get(spec.name.casefold())
-        if name is None:
+        if name is None or (names is not None and spec.name not in names):
             continue
         path = f"{RX_FOLDER}/{name}"
         size = storage.size(path)
@@ -692,11 +716,14 @@ def _since_write(state: State, now: float) -> str:
 
 
 def _taken_or_replaced(content: bytes, known: dict) -> str:
-    """For the log, what is in the place of ours written before: ours as the device unpacked it,
-    or another file (the phone's, or the device's own). Either way ours no longer waits to be
-    taken."""
+    """For the log, what is in the place of ours written before: ours as the device unpacked it
+    or with the bytes it added, or another file (the phone's, or the device's own). Either way
+    ours no longer waits to be taken."""
     if _sha(content) == known.get("raw"):
         return "taken (ours unpacked)"
+    size = known.get("size")
+    if isinstance(size, int) and _sha(content[:size]) == known.get("sha"):
+        return f"taken (ours, {len(content) - size} bytes added)"
     return "replaced by another file"
 
 
@@ -742,10 +769,11 @@ def times_of(state: State | None) -> dict[str, int]:
             if isinstance(known.get("time"), int)}
 
 
-def shown_times(storage) -> dict[str, int]:
-    """The time in the header of each file of the rxnetworks kind that the ordinary listing
-    shows (an Edge 1050 keeps GPES.bin so), read through the file manager: no session."""
-    return {name: known["time"] for name, known in _shown_rx(storage).items()}
+def shown_times(storage, state: State) -> dict[str, int]:
+    """The time in the header of each file known of the device (`state`, of the rxnetworks kind)
+    that the ordinary listing shows (an Edge 1050 keeps GPES.bin so), read through the file
+    manager: no session."""
+    return {name: known["time"] for name, known in _shown_rx(storage, state.files or {}).items()}
 
 
 def times_in(session) -> dict[str, int]:
@@ -856,7 +884,7 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
         if not old:
             return Result("current")
         try:
-            size = sum(len(_fetch(s.url, s.name, lambda d, s=s: rx_served(d, s)))
+            size = sum(len(_fetch(s.url, s.kept_as, lambda d, s=s: rx_served(d, s)))
                        for s in old)
         except NotUpdated as e:
             return Result("failed", reason=e.reason)
@@ -916,6 +944,11 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                     else:  # taken (ours unpacked), or a newer one from the phone
                         known["pending"], known["gone"] = False, 0
                         found_words = [_taken_or_replaced(content, known)]
+                if any(body and rx_time(body) is None
+                       for body in (read(item.handle) for item in found)):
+                    said.append(f"{spec.name}: of another format, left as it is")
+                    reason = reason or FORMAT
+                    continue
                 if content is not None:
                     known["time"] = rx_time(content)
                     write = _old(known, spec, now)
@@ -925,7 +958,7 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                     said[-1] += ", young enough"
                     continue
                 try:
-                    data = _fetch(spec.url, spec.name, lambda d, s=spec: rx_served(d, s))
+                    data = _fetch(spec.url, spec.kept_as, lambda d, s=spec: rx_served(d, s))
                 except NotUpdated as e:
                     reason = reason or e.reason
                     said[-1] += ", Garmin's file not had"
@@ -935,7 +968,7 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                     said[-1] += ", Garmin's file not newer"
                     continue
                 _rx_write(session, store, folder, items, spec, data)
-                known.update(time=ours, pending=True, sha=_sha(data),
+                known.update(time=ours, pending=True, sha=_sha(data), size=len(data),
                              raw=_sha(zlib.decompress(data, wbits=31)), connection=key)
                 written += len(data)
                 said[-1] += f", written ({applog.size(len(data))}, its first bytes read back)"

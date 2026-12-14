@@ -528,7 +528,7 @@ def read_satellite(s) -> None:
     try:
         satellite.note_files(s.storage)
         s.satellite = state = satellite.seen(s.device, s.storage)
-        shown = (satellite.shown_times(s.storage)
+        shown = (satellite.shown_times(s.storage, state)
                  if state is not None and state.on and state.kind == satellite.RXNETWORKS
                  else {})
         if shown:
