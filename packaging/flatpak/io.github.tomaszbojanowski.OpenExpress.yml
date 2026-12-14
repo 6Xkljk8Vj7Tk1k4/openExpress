@@ -13,10 +13,11 @@ finish-args:
   # (PTP): Connect IQ apps on watches that hide their app folder from the file manager (e.g.
   # the fēnix 8: installed, updated and removed); software updates for folders a watch hides
   # inside GARMIN (voice prompts, speech and keyboard models, fonts); satellite data (GPE.bin,
-  # GPES.bin); the hidden crash logs; and a car navigator's hidden .System (its files listed,
-  # its software updates and time zone map written, a map as a command-line trial). Without it
-  # (or with a Flatpak older than 1.16, which ignores it) such apps are only queued in Garmin
-  # Connect, and the rest is not read or written. Never --device=all.
+  # GPES.bin, and CPE.BIN of a watch such as the Forerunner 970); the hidden crash logs; and a
+  # car navigator's hidden .System (its files listed, its software updates and time zone map
+  # written, a map as a command-line trial). Without it (or with a Flatpak older than 1.16, which
+  # ignores it) such apps are only queued in Garmin Connect, and the rest is not read or written.
+  # Never --device=all.
   - --device=usb
   # The watch is mounted by the host's gvfs (MTP); talk to it over D-Bus.
   - --talk-name=org.gtk.vfs.*
