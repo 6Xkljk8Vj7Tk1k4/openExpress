@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: openexpress 0.10.4\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-14 19:35+0100\n"
-"PO-Revision-Date: 2026-12-13 20:09+0000\n"
+"PO-Revision-Date: 2026-12-14 21:08+0000\n"
 "Last-Translator: Tomasz Bojanowski "
 "<tbojanowski@users.noreply.hosted.weblate.org>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/openexpress/"
@@ -8199,28 +8199,23 @@ msgstr "Données satellite"
 #. TRANSLATORS: tooltip of the button with an icon in the row "Satellite Data": gets Garmin's
 #. current file and writes it to the device, without a sync
 #: openexpress/gui/device_page.py
-#, fuzzy, python-brace-format
-#| msgctxt "storage kind"
-#| msgid "Updates and Satellite Data"
+#, python-brace-format
 msgid "Update Satellite Data Now"
-msgstr "Mises à jour et données satellite"
+msgstr "Mettre à jour les données satellite maintenant"
 
 #. TRANSLATORS: the bar at the bottom while Garmin's file of the satellite data is downloaded
 #. and written to the device, without a sync
 #: openexpress/gui/device_page.py
-#, fuzzy, python-brace-format
-#| msgctxt "storage kind"
-#| msgid "Updates and Satellite Data"
+#, python-brace-format
 msgid "Updating Satellite Data…"
-msgstr "Mises à jour et données satellite"
+msgstr "Mise à jour des données satellite…"
 
 #. TRANSLATORS: heading of the error when the button of the row "Satellite Data"
 #. could not update them (e.g. the device stopped answering)
 #: openexpress/gui/device_page.py
-#, fuzzy, python-brace-format
-#| msgid "Satellite data not updated: {reason}"
+#, python-brace-format
 msgid "Satellite Data Not Updated"
-msgstr "Données satellite non mises à jour : {reason}"
+msgstr "Données satellite non mises à jour"
 
 #. TRANSLATORS: subtitle of "Primary Training Device" of a device off the account
 #: openexpress/gui/device_page.py
