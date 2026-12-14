@@ -383,7 +383,8 @@ Besides these, it has three permissions that weaken the sandbox:
      a watch such as the Forerunner 970); the hidden crash logs, when you ask; and the folder a car
      navigator hides from the file manager (`.System`): reading the names and sizes of its files,
      once a connection, and writing there the navigator's software updates, its time zone map and,
-     as a command-line trial, a map, when you install them. The device disappears from the file manager for a moment while it is used.
+     as a command-line trial, a map, when you install them. The device disappears from the file
+     manager for a moment while it is used.
    - To turn it off: `flatpak override --user --nodevice=usb io.github.tomaszbojanowski.OpenExpress`.
      A Flatpak older than 1.16 does not know this permission and runs as without it.
    - Without it, on devices that hide their app folder, installs and updates are only queued in
