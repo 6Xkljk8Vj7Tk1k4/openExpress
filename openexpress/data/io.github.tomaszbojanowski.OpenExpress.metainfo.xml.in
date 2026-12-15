@@ -106,6 +106,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.18.2" date="2026-12-15">
+      <description translate="no">
+        <p>A maintenance release with one fix.</p>
+        <ul>
+          <li><em>Satellite data.</em> On a watch that keeps CPE.BIN as it was written, such as the Forerunner 970,
+          Satellite Data no longer turns itself off a day after a write. The log now names each satellite data file
+          by the start of its checksum.</li>
+          <li><em>Translations.</em> Czech is complete again.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.18.1" date="2026-12-14">
       <description translate="no">
         <p>Satellite data can now be updated with one button, without a sync.</p>
