@@ -146,7 +146,7 @@ permissions](#flatpak-permissions)).
 | Venu 2S | MTP | [#60](https://github.com/TomaszBojanowski/openExpress/issues/60) (read-only: another account) |
 | Venu X1 | MTP | [#70](https://github.com/TomaszBojanowski/openExpress/issues/70) |
 | Venu 3 | MTP | [#96](https://github.com/TomaszBojanowski/openExpress/issues/96) |
-| Forerunner 970 | MTP | [#72](https://github.com/TomaszBojanowski/openExpress/issues/72) |
+| Forerunner 970 | MTP | [#72](https://github.com/TomaszBojanowski/openExpress/issues/72), [#115](https://github.com/TomaszBojanowski/openExpress/issues/115) |
 | Forerunner 955 | MTP | [#86](https://github.com/TomaszBojanowski/openExpress/issues/86) |
 | Forerunner 170 Music | MTP | [#103](https://github.com/TomaszBojanowski/openExpress/issues/103) |
 | vívoactive 5 | MTP | [#73](https://github.com/TomaszBojanowski/openExpress/issues/73) (another account: sync and Connect IQ apps not tried) |
@@ -256,7 +256,8 @@ its plan until you add `--apply`. Every command: [Command line](docs/cli.md).
   (tried on the Forerunner 45, the fēnix 8 and the Edge 1050), and only with **Satellite Data**
   turned on (experimental); other devices get it from the phone app. A file in a format
   openExpress does not know stays on the device untouched, and the button **Update Satellite Data
-  Now** works without signing in to Garmin Connect.
+  Now** works without signing in to Garmin Connect. On a watch that keeps `CPE.BIN` as written,
+  such as the Forerunner 970, openExpress cannot tell a file the watch uses from one it ignores.
 - ECG recordings are not uploaded: they go to Garmin Health, which needs a sign-in of its own. A
   sync leaves them on the device and says how many there are.
 - Before a sync, openExpress checks your Garmin Connect consent to upload data from devices, but

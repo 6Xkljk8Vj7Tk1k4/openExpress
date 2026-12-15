@@ -800,8 +800,11 @@ another format on the device ever replaced):
   connection. The Edge unpacks it about two minutes after it is unplugged.
 - A watch that keeps the seven days' file as `CPE.BIN` in `GARMIN/RemoteSW`, as a Forerunner 970
   does: the same file as `GPE.bin` of a fēnix 8, written in the same way when the watch's is older
-  than a day. The watch leaves it where the file manager shows it. `CPE.BIN` is told by its
-  content: a Forerunner 45 keeps a file of another kind under that name.
+  than a day. The watch keeps it where the file manager shows it, byte for byte as written, so
+  openExpress counts it as taken once the watch has been unplugged and plugged in again. Whether
+  the watch uses it, nothing on the watch tells: openExpress cannot tell a file the watch uses from
+  one it ignores. `CPE.BIN` is told by its content: a Forerunner 45 keeps a file of another kind
+  under that name.
 
 The button beside the switch, **Update Satellite Data Now**, does the same at once and without a
 sync: it gets Garmin's file and writes it when the device's is due. Nothing is uploaded, nothing
@@ -813,7 +816,7 @@ connection; on a fēnix 8 over that direct USB connection) and the row says whet
 the device is current, or how old it is: in hours under a day, in days after. Current means no
 older than the age from which a sync writes a newer file. When they cannot be read, the row says
 when openExpress last wrote them, never a guess. Right after a write it says when and adds that
-the device takes it in once unplugged. `openexpress status` says the same; it reads only the
+the device takes it in once unplugged (not for a watch that keeps the file as written). `openexpress status` says the same; it reads only the
 files the file manager shows and opens no direct USB connection. The
 [log](troubleshooting.md#log-file) says which of these files the device keeps, their sizes and
 formats.
