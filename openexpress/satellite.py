@@ -13,9 +13,10 @@ as Garmin sends them, never changed, to a watch that already keeps them in a for
   first bytes read back. Written only when the device's file is older than its RxFile.fresh and
   Garmin's is newer; the device unpacks the file once it is unplugged (a fēnix 8 within seconds,
   an Edge 1050 a few minutes later; plugged in again before, it waits);
-* CPE.BIN in GARMIN/RemoteSW of the rxnetworks kind, as a Forerunner 970 keeps it: shown, and left
-  as Garmin serves it, with four bytes the watch adds once it has taken it. It is Garmin's file of
-  GPE.bin under another name, written as GPE.bin is.
+* CPE.BIN in GARMIN/RemoteSW of the rxnetworks kind, as a Forerunner 970 keeps it: shown, and kept
+  byte for byte as Garmin serves it. It is Garmin's file of GPE.bin under another name, written as
+  GPE.bin is; as the watch changes nothing, ours seen as written in a later connection is taken
+  (whether the watch uses it, nothing on the device tells).
 
 A file is told by its content, never by its name: CPE.BIN is of either kind, or of one not written
 here (u-blox, a tar archive). A file of another format in the place of one known is never replaced.
@@ -174,8 +175,7 @@ class State:
     kind: str = SONY  # SONY (CPE.BIN) or RXNETWORKS (GPE.bin, GPES.bin, CPE.BIN)
     # RXNETWORKS: of each file found on the device (by its name), what is known: "time" (in the
     # header of the device's file as last read, or of ours as written), "pending" (ours written
-    # and not seen taken yet), "sha" and "raw" (of ours, as written and unpacked), "size" (as
-    # written), "connection"
+    # and not seen taken yet), "sha" and "raw" (of ours, as written and unpacked), "connection"
     # (history.connection_key at the write), "gone" (times in a row ours was not there).
     files: dict | None = None
     why: str | None = None  # why it turned itself off: NOT_TAKEN, GONE_TWICE; None: CPE_BAD.bin
@@ -715,15 +715,25 @@ def _since_write(state: State, now: float) -> str:
     return f", {max(0, round((now - state.written_at) / 60))} min after the write"
 
 
+def sha_words(data: bytes) -> str:
+    """A file's content for the log: the first 12 hexadecimal digits of its SHA-256, in groups of
+    four, which the filter of the log leaves as they are (it hides longer runs and runs of
+    digits); enough to tell the file written from another."""
+    digest = _sha(data)
+    return f"sha256 {digest[:4]} {digest[4:8]} {digest[8:12]}"
+
+
+def _kept_as_written(spec: RxFile) -> bool:
+    """Whether the device keeps the file of `spec` as it was written (CPE.BIN of a Forerunner
+    970), rather than unpacking it (GPE.bin and GPES.bin of a fēnix 8 and an Edge 1050)."""
+    return spec.name == NAME
+
+
 def _taken_or_replaced(content: bytes, known: dict) -> str:
-    """For the log, what is in the place of ours written before: ours as the device unpacked it
-    or with the bytes it added, or another file, given to the device since. Either way
-    ours no longer waits to be taken."""
+    """For the log, what is in the place of ours written before: ours as the device unpacked it,
+    or another file, given to the device since. Either way ours no longer waits to be taken."""
     if _sha(content) == known.get("raw"):
         return "taken (ours unpacked)"
-    size = known.get("size")
-    if isinstance(size, int) and _sha(content[:size]) == known.get("sha"):
-        return f"taken (ours, {len(content) - size} bytes added)"
     return ("the phone or another program had put its own file in place of the one openExpress "
             "wrote")
 
@@ -731,10 +741,12 @@ def _taken_or_replaced(content: bytes, known: dict) -> str:
 def waits_to_be_taken(state: State | None, device, storage) -> bool:
     """Whether a file this computer wrote in this very connection waits for the device to take
     it in (to unpack it, as the device does once it is unplugged): the device page says so. One
-    written in an earlier connection is not known taken until the next sync looks."""
+    written in an earlier connection is not known taken until the next sync looks. A file the
+    device keeps as written (CPE.BIN) has nothing to wait for."""
     if state is None or not state.on or not state.files:
         return False
-    pending = [known for known in state.files.values() if known.get("pending")]
+    pending = [known for spec in RX_FILES if not _kept_as_written(spec)
+               for known in [state.files.get(spec.name) or {}] if known.get("pending")]
     if not pending:
         return False
     key = _connection(device, storage)
@@ -921,6 +933,7 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                 content = read(found[0].handle) if found else None
                 write = content is None
                 found_words = ["not there"] if content is None else []
+                named = spec.name if content is None else f"{spec.name} ({sha_words(content)})"
                 if known.get("pending"):
                     rejected = any(_sha(session.read_file(i.handle)) in (known.get("sha"),
                                                                           known.get("raw"))
@@ -933,28 +946,35 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                             return _stop(unit_id, state, GONE_TWICE, spec.name)
                         found_words = ["ours gone"]
                     elif _sha(content) == known.get("sha"):  # ours as written, not unpacked yet
-                        # The device unpacks it once unplugged, a few minutes later at most, and
-                        # waits while plugged in again before. Not taken: still as written
-                        # although the device was unplugged since and it is due to be written anew.
                         unplugged = key is None or known.get("connection") != key
-                        if unplugged and _old(known, spec, now):
-                            return _stop(unit_id, state, NOT_TAKEN, spec.name)
-                        said.append(f"{spec.name}: waits: still ours as written (gzip)"
-                                    + _since_write(state, now))
-                        continue
+                        if _kept_as_written(spec) and unplugged:
+                            # Kept as written, seen in a later connection (or one that cannot be
+                            # told): taken.
+                            known["pending"], known["gone"] = False, 0
+                            found_words = ["taken (ours, kept as written)"]
+                        else:
+                            # The device unpacks it once unplugged, a few minutes later at most,
+                            # and waits while plugged in again before. Not taken: still as
+                            # written although the device was unplugged since and it is due to
+                            # be written anew.
+                            if unplugged and _old(known, spec, now):
+                                return _stop(unit_id, state, NOT_TAKEN, spec.name)
+                            said.append(f"{named}: waits: still ours as written (gzip)"
+                                        + _since_write(state, now))
+                            continue
                     else:  # taken (ours unpacked), or a newer one from the phone
                         known["pending"], known["gone"] = False, 0
                         found_words = [_taken_or_replaced(content, known)]
                 if any(body and rx_time(body) is None
                        for body in (read(item.handle) for item in found)):
-                    said.append(f"{spec.name}: of another format, left as it is")
+                    said.append(f"{named}: of another format, left as it is")
                     reason = reason or FORMAT
                     continue
                 if content is not None:
                     known["time"] = rx_time(content)
                     write = _old(known, spec, now)
                     found_words.append(_age(known["time"], now))
-                said.append(f"{spec.name}: " + ", ".join(found_words))
+                said.append(f"{named}: " + ", ".join(found_words))
                 if not write:
                     said[-1] += ", young enough"
                     continue
@@ -969,11 +989,12 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                     said[-1] += ", Garmin's file not newer"
                     continue
                 _rx_write(session, store, folder, items, spec, data)
-                known.update(time=ours, pending=True, sha=_sha(data), size=len(data),
+                known.update(time=ours, pending=True, sha=_sha(data),
                              raw=_sha(zlib.decompress(data, wbits=31)), connection=key)
+                known.pop("size", None)  # of a record made before: no longer read
                 written += len(data)
-                said[-1] += (f", Garmin's file written ({applog.size(len(data))}, its first bytes "
-                             "read back)")
+                said[-1] += (f", Garmin's file written ({applog.size(len(data))}, "
+                             f"{sha_words(data)}, its first bytes read back)")
     except DeviceNotResponding:
         raise
     except DeviceError as e:
