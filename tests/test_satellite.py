@@ -491,19 +491,24 @@ def test_an_edge_gets_its_gpes_bin_alone_and_ours_waits_until_it_unpacks_it(
         return [m.removeprefix("satellite data: in a session of our own: ")
                 for m in caplog.messages if m.startswith("satellite data:")]
 
-    assert said() == [("GPES.bin: its data 6.0 h old, Garmin's file written "
-                       f"({applog.size(len(served))}, its first bytes read back)")]
+    before = on_watch(storage, "GPES.bin")
+    assert said() == [(f"GPES.bin ({sha(before)}): its data 6.0 h old, Garmin's file written "
+                       f"({applog.size(len(served))}, {sha(served)}, its first bytes read back)")]
     assert server.asked == [GPES.url] and on_watch(storage, "GPES.bin") == served
     assert storage.fake.sent(ptp.DELETE_OBJECT) == 1 and on_watch(storage, "GPE.bin") is None
     clock.current += timedelta(minutes=5)  # a sync later, plugged in all along
-    assert said() == ["GPES.bin: waits: still ours as written (gzip), 5 min after the write"]
+    assert said() == [(f"GPES.bin ({sha(served)}): waits: still ours as written (gzip), 5 min "
+                       "after the write")]
     plugged_in_again(storage)  # a minute later: too soon for the Edge to unpack ours
     clock.current += timedelta(minutes=1)
-    assert said() == ["GPES.bin: waits: still ours as written (gzip), 6 min after the write"]
+    assert said() == [(f"GPES.bin ({sha(served)}): waits: still ours as written (gzip), 6 min "
+                       "after the write")]
     assert satellite.load(UNIT).on
     unplugged(storage, hide=False)  # for minutes: unpacked, shown still
     clock.current += timedelta(minutes=5)
-    assert said() == ["GPES.bin: taken (ours unpacked), its data 0.7 h old, young enough"]
+    unpacked = on_watch(storage, "GPES.bin")
+    assert said() == [(f"GPES.bin ({sha(unpacked)}): taken (ours unpacked), its data 0.7 h old, "
+                       "young enough")]
     assert satellite.load(UNIT).files["GPES.bin"]["pending"] is False
     assert len(server.asked) == 1 and storage.fake.sent(ptp.SEND_OBJECT) == 1
 
@@ -684,8 +689,9 @@ def test_a_newer_one_from_the_phone_is_kept(tmp_path, clock, monkeypatch, caplog
         assert satellite.update(device, storage) == satellite.Result("current")
     assert satellite.load(UNIT).on and on_watch(storage, "GPES.bin") == phone
     assert [m for m in caplog.messages if not m.startswith("satellite files")] == [
-        ("satellite data: in a session of our own: GPES.bin: the phone or another program had put "
-         "its own file in place of the one openExpress wrote, its data 1.0 h old, young enough")]
+        (f"satellite data: in a session of our own: GPES.bin ({sha(phone)}): the phone or another "
+         "program had put its own file in place of the one openExpress wrote, its data 1.0 h old, "
+         "young enough")]
 
 
 def test_each_sync_says_in_one_line_what_it_found_of_each_file_and_did(
@@ -709,17 +715,25 @@ def test_each_sync_says_in_one_line_what_it_found_of_each_file_and_did(
         return ["satellite data: in a session of our own: " + "; ".join(files)]
 
     def written(name: str) -> str:
-        return f"Garmin's file written ({applog.size(len(served[name]))}, its first bytes read back)"
+        return (f"Garmin's file written ({applog.size(len(served[name]))}, {sha(served[name])}, "
+                "its first bytes read back)")
 
-    assert said() == session(f"GPE.bin: its data 30.0 h old, {written('GPE.bin')}",
-                             f"GPES.bin: its data 5.0 h old, {written('GPES.bin')}")
+    def on(name: str) -> str:
+        return f"{name} ({sha(on_watch(storage, name))})"
+
+    before = {name: on(name) for name in served}
+    assert said() == session(f"{before['GPE.bin']}: its data 30.0 h old, {written('GPE.bin')}",
+                             f"{before['GPES.bin']}: its data 5.0 h old, {written('GPES.bin')}")
     clock.current += timedelta(hours=1)  # the same connection
-    assert said() == session("GPE.bin: waits: still ours as written (gzip), 60 min after the write",
-                             "GPES.bin: waits: still ours as written (gzip), 60 min after the "
-                             "write")
+    assert said() == session(f"{on('GPE.bin')}: waits: still ours as written (gzip), 60 min after "
+                             "the write",
+                             f"{on('GPES.bin')}: waits: still ours as written (gzip), 60 min after "
+                             "the write")
     unplugged(storage)
-    assert said() == session("GPE.bin: taken (ours unpacked), its data 1.5 h old, young enough",
-                             "GPES.bin: taken (ours unpacked), its data 1.5 h old, young enough")
+    assert said() == session(f"{on('GPE.bin')}: taken (ours unpacked), its data 1.5 h old, young "
+                             "enough",
+                             f"{on('GPES.bin')}: taken (ours unpacked), its data 1.5 h old, young "
+                             "enough")
     clock.current += timedelta(hours=1)  # young enough by the record: no session
     sessions = storage.sessions
     assert said() == [("satellite data: no session needed: nothing waits to be taken, all young "
@@ -1351,6 +1365,11 @@ def files_said(caplog) -> list[str]:
     return [m.removeprefix(FILES_SAID) for m in caplog.messages if m.startswith(FILES_SAID)]
 
 
+def sha(data: bytes) -> str:
+    """How the log names a file's content (satellite.sha_words)."""
+    return satellite.sha_words(data)
+
+
 def _bytes(n: int) -> str:
     from openexpress import applog
 
@@ -1489,21 +1508,16 @@ def test_a_sync_says_the_files_as_it_found_them_before_it_writes(tmp_path, clock
 
 # --- CPE.BIN of the rxnetworks kind (a watch such as the Forerunner 970) ------------------------
 
-ADDED = b"\x11\x22\x33\x44"  # what the watch adds to the end of the file once it has taken it
-
-
 def fr970(tmp_path, clock, hours: float, data: bytes | None = None):
-    """A watch that shows CPE.BIN as Garmin serves the seven days' file (gzip), with four bytes
-    of its own after it; the data `hours` old, or the file `data`."""
+    """A watch that shows CPE.BIN as Garmin serves the seven days' file (gzip) and keeps it so,
+    byte for byte; the data `hours` old, or the file `data`."""
     if data is None:
-        data = seven_days(hours_ago(clock, hours), 3) + ADDED
+        data = seven_days(hours_ago(clock, hours), 3)
     return shows(tmp_path, {"CPE.BIN": data, SENSOR: b"made up", "nvstg.dat": b"made up"})
 
 
-def taken(storage, name: str = "CPE.BIN") -> None:
-    """Unplugged, the file taken (the watch adds its four bytes, the file stays shown) and plugged
-    in again."""
-    storage.fake.objects[storage.fake.handle(f"{REMOTE}/{name}")].data += ADDED
+def taken(storage) -> None:
+    """Unplugged and plugged in again: the watch keeps CPE.BIN shown, as it was written."""
     shown_as_kept(storage)
     plugged_in_again(storage)
 
@@ -1613,30 +1627,84 @@ def test_cpe_bin_young_enough_is_neither_asked_for_nor_written(tmp_path, clock, 
     assert server.asked == [] and on_watch(storage, "CPE.BIN") == before
 
 
-def test_cpe_bin_with_bytes_added_is_taken_and_written_anew_when_due(tmp_path, clock, monkeypatch,
-                                                                     caplog):
+def test_cpe_bin_kept_as_written_is_taken_in_a_later_connection_and_written_anew_when_due(
+        tmp_path, clock, monkeypatch, caplog):
+    """A Forerunner 970 keeps the file as it was written: seen so in a later connection it is
+    taken, the feature stays on, and a day on Garmin's newer file is written."""
     storage, device, server, served = on_with_cpe(tmp_path, clock, monkeypatch)
     assert satellite.update(device, storage).kind == "updated"
     taken(storage)
     clock.current += timedelta(hours=2)
     with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
         assert satellite.update(device, storage) == satellite.Result("current")
-    assert caplog.messages[-1] == ("satellite data: in a session of our own: CPE.BIN: taken (ours, "
-                                   "4 bytes added), its data 3.0 h old, young enough")
+    assert caplog.messages[-1] == (
+        f"satellite data: in a session of our own: CPE.BIN ({sha(served[0])}): taken (ours, kept "
+        "as written), its data 3.0 h old, young enough")
+    assert not satellite.load(UNIT).files["CPE.BIN"]["pending"]
+    taken(storage)
     clock.current += timedelta(hours=24)
     assert satellite.update(device, storage).kind == "updated"
     assert on_watch(storage, "CPE.BIN") == served[1] and satellite.load(UNIT).on
 
 
-def test_cpe_bin_left_as_written_turns_it_off_when_due_again(tmp_path, clock, monkeypatch):
+def test_cpe_bin_kept_as_written_is_taken_when_the_connection_cannot_be_told(tmp_path, clock,
+                                                                             monkeypatch):
+    storage, device, server, served = on_with_cpe(tmp_path, clock, monkeypatch)
+    monkeypatch.setattr(satellite, "_connection", lambda device, storage: None)
+    assert satellite.update(device, storage).kind == "updated"
+    clock.current += timedelta(hours=26)
+    assert satellite.update(device, storage).kind == "updated"
+    assert satellite.load(UNIT).on and on_watch(storage, "CPE.BIN") == served[1]
+
+
+def test_cpe_bin_kept_as_written_in_the_same_connection_waits(tmp_path, clock, monkeypatch):
+    """Plugged in all along, nothing is known of the watch yet: nothing is written again."""
     storage, device, server, served = on_with_cpe(tmp_path, clock, monkeypatch)
     assert satellite.update(device, storage).kind == "updated"
-    plugged_in_again(storage)  # the watch left it as it was
-    assert satellite.update(device, storage) == satellite.Result("current")  # too soon to tell
-    clock.current += timedelta(hours=24)
-    assert satellite.update(device, storage) == satellite.Result(
-        "stopped", reason=satellite.NOT_TAKEN)
-    assert on_watch(storage, "CPE.BIN") == served[0] and len(server.asked) == 1
+    clock.current += timedelta(hours=26)
+    assert satellite.update(device, storage) == satellite.Result("current")
+    assert satellite.load(UNIT).on and len(server.asked) == 1
+
+
+@pytest.mark.parametrize("how", ["renamed", "gone-twice"])
+def test_cpe_bin_renamed_or_gone_twice_still_turns_it_off(tmp_path, clock, monkeypatch, how):
+    storage, device, server, served = on_with_cpe(tmp_path, clock, monkeypatch)
+    assert satellite.update(device, storage).kind == "updated"
+    fake = storage.fake
+    if how == "renamed":
+        fake.objects[fake.handle(f"{REMOTE}/CPE.BIN")].name = "CPE_BAD.bin"
+        taken(storage)
+        assert satellite.update(device, storage) == satellite.Result(
+            "stopped", reason=satellite.NOT_TAKEN)
+    else:
+        for _time in range(2):
+            fake.objects.pop(fake.handle(f"{REMOTE}/CPE.BIN"), None)
+            taken(storage)
+            result = satellite.update(device, storage)
+        assert result == satellite.Result("stopped", reason=satellite.GONE_TWICE)
+    assert not satellite.load(UNIT).on
+
+
+def test_the_log_names_each_file_found_and_written_by_the_start_of_its_sha_256(
+        tmp_path, clock, monkeypatch, caplog):
+    """Enough to tell from the log alone whether the file on the device is the one written: the
+    first 12 hexadecimal digits in three groups, which the filter of the log leaves as they are."""
+    import hashlib
+
+    from openexpress import applog
+
+    storage, device, server, served = on_with_cpe(tmp_path, clock, monkeypatch)
+    before = on_watch(storage, "CPE.BIN")
+    with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
+        satellite.update(device, storage)
+    line = caplog.messages[-1]
+    assert line == (
+        f"satellite data: in a session of our own: CPE.BIN ({sha(before)}): its data 30.0 h old, "
+        f"Garmin's file written ({_bytes(len(served[0]))}, {sha(served[0])}, its first bytes read "
+        "back)")
+    digest = hashlib.sha256(served[0]).hexdigest()
+    assert sha(served[0]) == f"sha256 {digest[:4]} {digest[4:8]} {digest[8:12]}"
+    assert applog.redact(line) == line
 
 
 @pytest.mark.parametrize("name", ["GPE.bin", "GPES.bin", "CPE.BIN"])
@@ -1656,7 +1724,7 @@ def test_a_file_of_another_format_in_its_place_is_never_replaced(tmp_path, clock
     assert on_watch(storage, name) == other
     assert storage.fake.sent(ptp.DELETE_OBJECT) == 0 and storage.fake.sent(ptp.SEND_OBJECT) == 0
     assert caplog.messages[-1] == ("satellite data: in a session of our own: "
-                                   f"{name}: of another format, left as it is")
+                                   f"{name} ({sha(other)}): of another format, left as it is")
     state = satellite.load(UNIT)
     assert state.on and words.satellite_subtitle(state, clock.current) == (
         f"Experimental{NB}· not updated: Garmin's file is not in the format the device has")
@@ -1745,9 +1813,10 @@ def test_the_button_says_of_each_file_what_the_opening_said_and_what_became_of_i
     satellite.save(UNIT, satellite.State(on=True, kind=satellite.RXNETWORKS, files={
         "GPE.bin": {"time": int(hours_ago(clock, 3))},
         "GPES.bin": {"time": int(hours_ago(clock, 600)), "pending": True, "sha": "0" * 64,
-                     "raw": "1" * 64, "size": 13_000, "connection": "an earlier one"}}))
+                     "raw": "1" * 64, "connection": "an earlier one"}}))
     served = made_up_rx(GPES, hours_ago(clock, 1))[0]
     rx_server(monkeypatch, {GPES.url: [rx_answer(served)]})
+    gpe, phone = on_watch(storage, "GPE.bin"), on_watch(storage, "GPES.bin")
     with caplog.at_level(logging.INFO, logger="openexpress.satellite"):
         win, _s = opened_page(storage, device, in_the_window, monkeypatch)
         win.toast, win.run_task = (lambda text: None), RunNow()
@@ -1756,7 +1825,7 @@ def test_the_button_says_of_each_file_what_the_opening_said_and_what_became_of_i
     assert "CPE.bin 100 B, u-blox" in shown
     assert button_said == opening_said
     assert caplog.messages[-1] == (
-        "satellite data: in a session of our own: GPE.bin: its data 3.0 h old, young enough; "
-        "GPES.bin: the phone or another program had put its own file in place of the one "
-        "openExpress wrote, its data 23.2 h old, Garmin's file written "
-        f"({_bytes(len(served))}, its first bytes read back)")
+        f"satellite data: in a session of our own: GPE.bin ({sha(gpe)}): its data 3.0 h old, young "
+        f"enough; GPES.bin ({sha(phone)}): the phone or another program had put its own file in "
+        "place of the one openExpress wrote, its data 23.2 h old, Garmin's file written "
+        f"({_bytes(len(served))}, {sha(served)}, its first bytes read back)")

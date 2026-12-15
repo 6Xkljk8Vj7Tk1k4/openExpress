@@ -2787,7 +2787,7 @@ def _watch_with_satellite_data(r, hours: float):
     make_device(root, shape)
     fake = FakeDevice()
     fake.add("Garmin/GarminDevice.xml", b"<Device/>")
-    fake.add(CPE_BIN, seven_days(time.time() - hours * HOUR, 3) + b"\x11\x22\x33\x44")
+    fake.add(CPE_BIN, seven_days(time.time() - hours * HOUR, 3))
     (root / "Garmin" / "RemoteSW").mkdir()
     place = iter(range(40, 60))
 
@@ -2866,10 +2866,10 @@ def _click_update(r) -> None:
 @pytest.mark.parametrize("width", [NARROWEST, WIDE], ids=["360", "wide"])
 def test_the_satellite_data_are_updated_alone_from_their_row(review, monkeypatch, width, language):
     """Turned on and updated from the row, without signing in and without a sync: the one request
-    is for Garmin's file, nothing is recorded as a sync; pressed again, nothing is asked; the
-    watch unplugged takes the file, and its page then says the data is current."""
+    is for Garmin's file, nothing is recorded as a sync, and the row says the data is current (a
+    watch that keeps CPE.BIN as written has nothing to take in once unplugged); pressed again,
+    nothing is asked; plugged in again, its page says the same and the feature stays on."""
     from openexpress import satellite, service, sync
-    from openexpress.i18n import caption
 
     r = review(language, width)
     r.shape = "satellite"
@@ -2892,24 +2892,22 @@ def test_the_satellite_data_are_updated_alone_from_their_row(review, monkeypatch
         _shot_of_the_row(r, "updated")
         _click_update(r)  # ours waits for the watch: nothing asked, nothing written
         assert len(server.asked) == 1 and _kept(fake) == served
-        fake.objects[fake.handle(CPE_BIN)].data += b"\x11\x22\x33\x44"
-        plug_in()
+        plug_in()  # the watch keeps the file as written
         current = r.win.satellite_row.get_subtitle()
         _shot_of_the_row(r, "plugged-in-again")
         _click_update(r)
         assert len(server.asked) == 1
-    assert list(complaints) == []
+    assert list(complaints) == [] and r.win.satellite_row.get_active()
     unit = s.device.unit_id
     assert service.load_last_sync(unit) is None and not sync.synced_here(unit)
     nb = "\u00a0"
     size = f"{len(served) / 1000:.1f}"
     assert (updated, current, said) == {
-        "en": (f"Experimental{nb}· updated just now{nb}· the device takes it in once unplugged",
+        "en": (f"Experimental{nb}· the data on the device is current",
                f"Experimental{nb}· the data on the device is current",
                [f"Satellite data updated ({size}{nb}kB)", "Satellite data already current",
                 "Satellite data already current"]),
-        "pl": (caption("Eksperymentalne", "zaktualizowane przed chwilą",
-                       "urządzenie przyjmie je po odłączeniu"),
+        "pl": (f"Eksperymentalne{nb}· dane na urządzeniu są aktualne",
                f"Eksperymentalne{nb}· dane na urządzeniu są aktualne",
                [f"Zaktualizowano dane satelitarne ({size.replace('.', ',')}{nb}kB)",
                 "Dane satelitarne są już aktualne", "Dane satelitarne są już aktualne"]),
