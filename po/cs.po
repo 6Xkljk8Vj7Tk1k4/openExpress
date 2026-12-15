@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: openexpress 0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-14 19:56+0100\n"
-"PO-Revision-Date: 2026-12-10 18:37+0000\n"
+"PO-Revision-Date: 2026-12-15 18:31+0000\n"
 "Last-Translator: prajzner <prajzner@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/openexpress/"
 "openexpress/cs/>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=((n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.12.2.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: openexpress/activities.py
 #, python-brace-format
@@ -3119,10 +3119,9 @@ msgstr "Odstraněno {path} ({size})."
 
 #. TRANSLATORS: `openexpress maps cleanup` with nothing to do
 #: openexpress/cli.py
-#, fuzzy, python-brace-format
-#| msgid "Old files to remove: {count}"
+#, python-brace-format
 msgid "No old map files to remove."
-msgstr "Staré soubory k odstranění: {count}"
+msgstr "Žádné staré soubory map k odstranění."
 
 #: openexpress/cli.py openexpress/maps.py
 #, python-brace-format
@@ -3180,6 +3179,8 @@ msgstr[2] "K dispozici je ještě {count} map (openexpress maps --all)."
 msgid ""
 "Old map files no map on the device uses: {size} (openexpress maps cleanup)"
 msgstr ""
+"Staré soubory map, které již žádná mapa v zařízení nepoužívá: {size} "
+"(openexpress maps cleanup)"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -4978,10 +4979,11 @@ msgstr "odebrat mapu ze zařízení"
 
 #. TRANSLATORS: help of `openexpress maps cleanup` and of its --apply
 #: openexpress/cli.py
-#, fuzzy, python-brace-format
-#| msgid "remove the files and playlists from the device"
+#, python-brace-format
 msgid "remove old map files that Garmin lists and no map on the device uses"
-msgstr "odebrat soubory a playlisty ze zařízení"
+msgstr ""
+"odstranit staré soubory map, které Garmin eviduje a které již žádná mapa v "
+"zařízení nepoužívá"
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -8173,28 +8175,23 @@ msgstr "Satelitní data"
 #. TRANSLATORS: tooltip of the button with an icon in the row "Satellite Data": gets Garmin's
 #. current file and writes it to the device, without a sync
 #: openexpress/gui/device_page.py
-#, fuzzy, python-brace-format
-#| msgctxt "storage kind"
-#| msgid "Updates and Satellite Data"
+#, python-brace-format
 msgid "Update Satellite Data Now"
-msgstr "Aktualizace a satelitní data"
+msgstr "Aktualizovat satelitní data nyní"
 
 #. TRANSLATORS: the bar at the bottom while Garmin's file of the satellite data is downloaded
 #. and written to the device, without a sync
 #: openexpress/gui/device_page.py
-#, fuzzy, python-brace-format
-#| msgctxt "storage kind"
-#| msgid "Updates and Satellite Data"
+#, python-brace-format
 msgid "Updating Satellite Data…"
-msgstr "Aktualizace a satelitní data"
+msgstr "Aktualizace satelitních dat…"
 
 #. TRANSLATORS: heading of the error when the button of the row "Satellite Data"
 #. could not update them (e.g. the device stopped answering)
 #: openexpress/gui/device_page.py
-#, fuzzy, python-brace-format
-#| msgid "Satellite data not updated: {reason}"
+#, python-brace-format
 msgid "Satellite Data Not Updated"
-msgstr "Satelitní data nebyla aktualizována: {reason}"
+msgstr "Satelitní data se nepodařilo aktualizovat"
 
 #. TRANSLATORS: subtitle of "Primary Training Device" of a device off the account
 #: openexpress/gui/device_page.py
@@ -8612,25 +8609,21 @@ msgstr "Mapy zabírají {size}"
 #. TRANSLATORS: title of a row of the Maps page: files of old map versions that stayed
 #. on the device and no map there uses any more
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Map Folder"
+#, python-brace-format
 msgid "Old Map Files"
-msgstr "Složka map"
+msgstr "Staré soubory map"
 
 #. TRANSLATORS: subtitle of the row "Old Map Files"; {size}: all of them together
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "{count} map on the device"
-#| msgid_plural "{count} maps on the device"
+#, python-brace-format
 msgid "{size}, not used by any map on the device"
-msgstr "{count} mapa v zařízení"
+msgstr "{size}, nevyužívá žádná mapa v zařízení"
 
 #. TRANSLATORS: tooltip of the trash can of the row "Old Map Files"
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Removing old map files"
+#, python-brace-format
 msgid "Remove Old Map Files"
-msgstr "Odstraňování starých mapových souborů"
+msgstr "Odstranit staré soubory map"
 
 #. TRANSLATORS: group title: maps that can be installed
 #: openexpress/gui/maps_page.py
@@ -8856,17 +8849,15 @@ msgstr "Odebírání…"
 
 #. TRANSLATORS: title of an error: removing the old map files failed
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Update File Not Removed"
+#, python-brace-format
 msgid "Old Map Files Not Removed"
-msgstr "Soubor aktualizace se nepodařilo odstranit"
+msgstr "Staré soubory map se nepodařilo odstranit"
 
 #. TRANSLATORS: heading of the question before old map files are removed
 #: openexpress/gui/maps_page.py
-#, fuzzy, python-brace-format
-#| msgid "Removing old map files"
+#, python-brace-format
 msgid "Remove Old Map Files?"
-msgstr "Odstraňování starých mapových souborů"
+msgstr "Odstranit staré soubory map?"
 
 #: openexpress/gui/maps_page.py
 #, python-brace-format
@@ -8881,6 +8872,8 @@ msgid ""
 "Garmin's server lists them as old, and no map on the device needs them. They "
 "cannot be downloaded again."
 msgstr ""
+"Server Garmin eviduje tyto soubory jako zastaralé a žádná mapa v zařízení je "
+"již nepotřebuje. Nelze je znovu stáhnout."
 
 #. TRANSLATORS: subtitle of the row "Music" and of the groups of the music page: the
 #. files and their total size
@@ -9699,11 +9692,10 @@ msgstr "Dostupná aktualizace"
 #. an update of a component of the device (a map support file, a sensor's firmware), not
 #. of its software
 #: openexpress/gui/start.py
-#, fuzzy, python-brace-format
-#| msgid "Connect IQ updates"
+#, python-brace-format
 msgctxt "chip"
 msgid "Component update"
-msgstr "Aktualizace Connect IQ"
+msgstr "Aktualizace komponenty"
 
 #. TRANSLATORS: a chip under the software version on the device page: an update is copied
 #. to the device, which installs it once disconnected
@@ -11097,23 +11089,20 @@ msgstr "K dispozici je verze {version}"
 #. server gives them (the row "Device Software", the top of the Updates page and
 #. `openexpress status`)
 #: openexpress/gui/words.py
-#, fuzzy, python-brace-format
-#| msgid "Update available: {name} {version}"
+#, python-brace-format
 msgid "Component update: {name} {version}"
-msgstr "Dostupná aktualizace: {name} {version}"
+msgstr "Aktualizace komponenty: {name} {version}"
 
 #. TRANSLATORS: the updates to install are of components of the device (map support
 #. files, a sensor's firmware), none of its software (the row "Device Software", the top
 #. of the Updates page and `openexpress status`)
 #: openexpress/gui/words.py
-#, fuzzy, python-brace-format
-#| msgid "{count} update available"
-#| msgid_plural "{count} updates available"
+#, python-brace-format
 msgid "{count} component update available"
 msgid_plural "{count} component updates available"
-msgstr[0] "K dispozici je {count} aktualizace"
-msgstr[1] "K dispozici jsou {count} aktualizace"
-msgstr[2] "K dispozici je {count} aktualizací"
+msgstr[0] "K dispozici je {count} aktualizace komponenty"
+msgstr[1] "K dispozici jsou {count} aktualizace komponent"
+msgstr[2] "K dispozici je {count} aktualizací komponent"
 
 #. TRANSLATORS: below an update copied to the device before that Garmin's server offers
 #. again, whose file on the device has other bytes since
@@ -13349,6 +13338,8 @@ msgid ""
 "Garmin's server did not activate the map ({error}). Nothing on the device "
 "was changed, and what was downloaded is kept. Try again later."
 msgstr ""
+"Server Garmin mapu neaktivoval ({error}). V zařízení nebyly provedeny žádné "
+"změny a stažené soubory zůstaly zachovány. Zkuste to znovu později."
 
 #. TRANSLATORS: map status (`openexpress maps`): the device hides the folder of the
 #. map's files from MTP
@@ -13576,10 +13567,9 @@ msgstr ""
 #. TRANSLATORS: map status (the Maps page, `openexpress maps`): the map is on the device,
 #. but Garmin's server leaves it out of its list of maps at the moment
 #: openexpress/maps.py
-#, fuzzy, python-brace-format
-#| msgid "In Your Garmin Account"
+#, python-brace-format
 msgid "not on Garmin's current list"
-msgstr "Ve vašem účtu Garmin"
+msgstr "není v aktuálním seznamu map Garmin"
 
 #. TRANSLATORS: a step of a map install: files of an older version or of maps it
 #. replaces ("Removing old map files · 2 of 5")
@@ -13641,10 +13631,9 @@ msgstr ""
 #. TRANSLATORS: progress of a map install, from the second try on: Garmin's server refused
 #. to activate the map and is asked again ("try 2 of 4"); short, for a narrow window
 #: openexpress/maps.py
-#, fuzzy, python-brace-format
-#| msgid "Writing the unlock file again ({attempt} of {tries})"
+#, python-brace-format
 msgid "Activating the map… try {attempt} of {tries}"
-msgstr "Opakovaný zápis odemykacího souboru (pokus {attempt} z {tries})"
+msgstr "Aktivace mapy… pokus {attempt} z {tries}"
 
 #: openexpress/maps.py
 #, python-brace-format
@@ -15471,8 +15460,14 @@ msgid "Left out {count} offer: the device has the same or a newer version."
 msgid_plural ""
 "Left out {count} offers: the device has the same or a newer version."
 msgstr[0] ""
+"Vynechána {count} nabídka aktualizace: zařízení již má stejnou nebo novější "
+"verzi."
 msgstr[1] ""
+"Vynechány {count} nabídky aktualizací: zařízení již má stejné nebo novější "
+"verze."
 msgstr[2] ""
+"Vynecháno {count} nabídek aktualizací: zařízení již má stejné nebo novější "
+"verze."
 
 #: openexpress/updates.py
 #, python-brace-format
