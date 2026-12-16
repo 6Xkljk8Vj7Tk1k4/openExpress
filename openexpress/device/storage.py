@@ -483,9 +483,9 @@ class Storage(ABC):
     def remove_empty_folder(self, path: str) -> bool:
         """Remove the folder at `path` when it is empty; False when it is not there. Never one
         with anything in it (the removal refuses it: _rmdir is not recursive) and never the
-        root. Only a USB drive and a folder on this computer remove folders (LocalStorage);
-        over MTP it is refused (_rmdir here): a folder the ordinary listing shows empty may hold
-        what the device hides from it."""
+        root. A USB drive, a folder on this computer (LocalStorage) and a device over MTP
+        (GioStorage, which lists the folder first) remove folders; any other storage refuses
+        (_rmdir here)."""
         real = self.resolve(path)
         if real == "":
             raise DeviceError(_("Refusing to delete the root of the device storage"))
@@ -495,7 +495,7 @@ class Storage(ABC):
         return True
 
     def _rmdir(self, real_path: str) -> None:
-        # Never over MTP: see remove_empty_folder.
+        # Only a storage that knows how removes a folder: see remove_empty_folder.
         raise DeviceError(_("Cannot delete {path}").format(path=real_path))
 
     def _ensure_dir(self, path: str) -> str:

@@ -848,6 +848,15 @@ class GioStorage(Storage):
             # TRANSLATORS: error: a file on the device cannot be deleted ({path}: the file)
             raise _err(e, _("Cannot delete {path}").format(path=real_path)) from e
 
+    def _rmdir(self, real_path: str) -> None:
+        """The folder deleted only when a listing of it now finds nothing in it, never with
+        anything in it (gvfs too refuses a folder that is not empty). A folder the listing shows
+        empty may still hold what the device hides from the ordinary listing; the folders of
+        music of a fēnix 8 hold nothing of it (Garmin's hidden listing read)."""
+        if self._list(real_path):
+            raise DeviceError(_("Cannot delete {path}").format(path=real_path))
+        self._delete(real_path)
+
     @_on_the_device
     def _mkdir(self, real_path: str) -> None:
         self._responding()

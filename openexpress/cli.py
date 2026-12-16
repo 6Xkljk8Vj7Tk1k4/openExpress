@@ -3786,10 +3786,10 @@ def cmd_music(args) -> int:
     removed = music.remove(st, matches, roots)
     n = len(removed)
     print(ngettext("Removed {count} file.", "Removed {count} files.", n).format(count=n))
-    if removed.folders:  # on no path of the user: music._remove_emptied says why
+    if removed.folders:
         k = len(removed.folders)
-        # TRANSLATORS: `openexpress music remove --apply` on a USB drive, after "Removed 2 files.":
-        # the folders of the files removed (an album, an artist) that were left empty
+        # TRANSLATORS: `openexpress music remove --apply`, after "Removed 2 files.": the folders of
+        # the files removed (an album, an artist) that were left empty, removed too
         print(ngettext("Removed {count} empty folder.", "Removed {count} empty folders.",
                        k).format(count=k))
     return 0

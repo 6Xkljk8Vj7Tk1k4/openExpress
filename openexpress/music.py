@@ -430,8 +430,8 @@ class Removed(list):
 
 
 def remove(storage: Storage, device_paths: list[str], roots: list[str] = ()) -> Removed:
-    """Remove the files at `device_paths`; then, on a USB drive, the folders this removal left
-    empty below the folders of the kinds (`roots`: kind_roots)."""
+    """Remove the files at `device_paths`; then the folders this removal left empty below the
+    folders of the kinds (`roots`: kind_roots)."""
     removed = []
     for p in device_paths:
         if storage.exists(p):
@@ -445,21 +445,12 @@ def _remove_emptied(storage: Storage, removed: list[str], roots: list[str]) -> l
     """The folders the removal of the files `removed` left empty, removed: only the folders of
     those files and the folders above them, strictly below a folder of `roots` (never one of
     those, nor anything above), the deepest first, each only once a listing of it now finds it
-    empty; never a folder no removed file was in (one empty before stays). Only on a USB drive:
-    over MTP nothing is removed (a folder the ordinary listing shows empty may hold what the
-    device hides, and what gvfs then does is not known). Never in a hidden folder either: none
-    whose path has a name beginning with a dot (.System of a car navigator, which MTP does not
-    show), the folder of the kind included. A folder that cannot be removed stays, with a line
-    in the log: the files are removed all the same.
-
-    No path of the user leads here: the window and `openexpress music` do not offer music for a
-    device in USB drive mode (device_page.NOT_FOR_MASS_STORAGE, cli.NOT_ON_A_DRIVE), and a folder
-    given with --path is not a USB drive."""
+    empty; never a folder no removed file was in (one empty before stays). Over MTP and on a USB
+    drive alike (Storage.remove_empty_folder: never recursive; over MTP the folder is listed again
+    first). Never in a hidden folder: none whose path has a name beginning with a dot (.System of
+    a car navigator, which MTP does not show), the folder of the kind included. A folder that
+    cannot be removed stays, with a line in the log: the files are removed all the same."""
     if not removed:
-        return []
-    if not storage.mass_storage:
-        log.info("music: folders left as they are: openExpress removes empty folders only on a "
-                 "USB drive")
         return []
     tops = [r.strip("/").casefold() for r in roots if r.strip("/")]
     below: dict[str, str] = {}
