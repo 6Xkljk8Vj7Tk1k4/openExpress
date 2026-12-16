@@ -84,9 +84,9 @@ def test_a_short_pattern_is_refused_before_the_device_is_opened(monkeypatch, xdg
 
 # --- the folders a removal leaves empty --------------------------------------------------------
 #
-# On a USB drive the folders of the files removed (an album, an artist) that the removal left
-# empty go too, never a folder of a kind, never one empty before, never one with anything in it;
-# over MTP nothing but the files.
+# On a USB drive and over MTP the folders of the files removed (an album, an artist) that the
+# removal left empty go too, never a folder of a kind, never one empty before, never one with
+# anything in it.
 
 TREE = {"Music/Artist A/Album B/01 Song.mp3": b"a", "Music/Artist A/Album B/02 Song.mp3": b"b",
         "Music/Artist A/Album C/03 Song.mp3": b"c", "Music/Artist A/Mixed/04 Song.mp3": b"d",
@@ -130,37 +130,112 @@ def test_on_a_usb_drive_only_the_folders_this_removal_left_empty_go(iq_device):
     assert not {"Music/Solo", "Music/Solo/Only", "Podcasts/Show"} & _folders(root)
 
 
-def test_over_mtp_no_folder_is_removed(iq_device, caplog):
-    """A device over MTP (GioStorage, on made-up gvfs files) never removes a folder: the files
-    go, every folder stays, even one left empty; its removal of a folder is Storage's refusal."""
-    import logging
+MTP_FOLDERS = {"Music": None, "Music/Artist A": None, "Music/Artist A/Album B": None,
+               "Music/Artist A/Mixed": None, "Music/Empty before": None, "Music/Solo": None,
+               "Music/Solo/Only": None}
+MTP_FILES = {"Music/Artist A/Album B/01 Song.mp3": b"a", "Music/Artist A/Album B/02 Song.mp3": b"b",
+             "Music/Artist A/Mixed/04 Song.mp3": b"d", "Music/Artist A/Mixed/cover.jpg": b"not music",
+             "Music/Solo/Only/05 Song.mp3": b"e"}
 
+
+def _over_mtp():
+    """A device over MTP (GioStorage) on made-up gvfs files: TREE's music, folders listed."""
     from gio_fake import MtpFiles
 
     from openexpress.device.gio_storage import GioStorage
-    from openexpress.device.storage import Storage
 
-    assert GioStorage._rmdir is Storage._rmdir
+    files = MtpFiles(MTP_FOLDERS | MTP_FILES)
+    mtp = GioStorage("mtp://Made_Up_Device/Internal")
+    mtp.root = files.file()
+    assert not mtp.mass_storage
+    return mtp, files
+
+
+def test_over_mtp_only_the_folders_this_removal_left_empty_go(iq_device):
+    """As on a USB drive: the album and the artist the removal emptied go, the deepest first;
+    a folder with anything left in it, one empty before and the folder of the kind stay."""
     _storage, dev = iq_device
-    folders = {"Music": None, "Music/Artist A": None, "Music/Artist A/Album B": None,
-               "Music/Empty before": None}
-    files = MtpFiles(folders | {"Music/Artist A/Album B/01 Song.mp3": b"a",
-                                "Music/Artist A/Album B/02 Song.mp3": b"b"})
+    mtp, files = _over_mtp()
     try:
-        mtp = GioStorage("mtp://Made_Up_Device/Internal")
-        mtp.root = files.file()
-        assert not mtp.mass_storage
-        with caplog.at_level(logging.INFO, logger="openexpress.music"):
-            removed = music.remove(mtp, ["Music/Artist A/Album B/01 Song.mp3",
-                                         "Music/Artist A/Album B/02 Song.mp3"],
-                                   music.kind_roots(dev))
+        removed = music.remove(mtp, ["Music/Artist A/Album B/01 Song.mp3",
+                                     "Music/Artist A/Album B/02 Song.mp3",
+                                     "Music/Artist A/Mixed/04 Song.mp3",
+                                     "Music/Solo/Only/05 Song.mp3"], music.kind_roots(dev))
     finally:
         files.clean()
-    assert len(removed) == 2 and removed.folders == []
-    assert files.tree == folders  # the files gone, every folder there
-    assert files.calls.count("delete") == 2
-    assert ("music: folders left as they are: openExpress removes empty folders only on a USB "
-            "drive") in [r.getMessage() for r in caplog.records]
+    assert removed.folders == ["Music/Solo/Only", "Music/Artist A/Album B", "Music/Solo"]
+    assert files.tree == {"Music": None, "Music/Artist A": None, "Music/Artist A/Mixed": None,
+                          "Music/Empty before": None,
+                          "Music/Artist A/Mixed/cover.jpg": b"not music"}
+
+
+def test_over_mtp_a_folder_the_device_will_not_remove_stays(iq_device, monkeypatch, caplog):
+    """A folder gvfs refuses (something in it the listing did not show): it stays, the music
+    is removed all the same, one line in the log."""
+    import logging
+
+    from gi.repository import Gio, GLib
+
+    from openexpress.device.gio_storage import GioStorage
+
+    _storage, dev = iq_device
+    mtp, files = _over_mtp()
+
+    def refused(self, cancellable=None):
+        if self.files.is_folder(self.path):
+            raise GLib.Error.new_literal(Gio.io_error_quark(), "made-up refusal: not empty",
+                                         Gio.IOErrorEnum.NOT_EMPTY)
+        del self.files.tree[self.path]
+
+    monkeypatch.setattr(type(mtp.root), "delete", refused)
+    try:
+        with caplog.at_level(logging.INFO, logger="openexpress.music"):
+            removed = music.remove(mtp, ["Music/Solo/Only/05 Song.mp3"], music.kind_roots(dev))
+    finally:
+        files.clean()
+    assert isinstance(mtp, GioStorage)
+    assert list(removed) == ["Music/Solo/Only/05 Song.mp3"] and removed.folders == []
+    assert {"Music/Solo", "Music/Solo/Only"} <= set(files.tree)
+    assert "music: an empty folder left on the device (DeviceError)" in [
+        r.getMessage() for r in caplog.records]
+
+
+def test_over_mtp_no_hidden_folder_is_removed(iq_device):
+    """A folder whose path has a name beginning with a dot stays over MTP too, emptied or not."""
+    from gio_fake import MtpFiles
+
+    from openexpress.device.gio_storage import GioStorage
+
+    files = MtpFiles({"Music": None, "Music/.cache": None, "Music/.cache/Album": None,
+                      "Music/.cache/Album/01 Song.mp3": b"a"})
+    mtp = GioStorage("mtp://Made_Up_Device/Internal")
+    mtp.root = files.file()
+    try:
+        removed = music.remove(mtp, ["Music/.cache/Album/01 Song.mp3"], ["Music"])
+    finally:
+        files.clean()
+    assert len(removed) == 1 and removed.folders == []
+    assert {"Music/.cache", "Music/.cache/Album"} <= set(files.tree)
+
+
+def test_over_mtp_the_removal_of_a_folder_lists_it_first_and_is_never_recursive(iq_device):
+    """A folder with anything in it is refused before gvfs is asked to delete it; the root is
+    refused; an empty folder goes, once."""
+    from openexpress.device.storage import DeviceError
+
+    mtp, files = _over_mtp()
+    try:
+        with pytest.raises(DeviceError):
+            mtp.remove_empty_folder("Music/Artist A/Mixed")
+        with pytest.raises(DeviceError):
+            mtp.remove_empty_folder("")
+        assert files.calls.count("delete") == 0
+        assert mtp.remove_empty_folder("Music/Empty before") is True
+        assert mtp.remove_empty_folder("Music/Empty before") is False  # not there any more
+    finally:
+        files.clean()
+    assert files.calls.count("delete") == 1
+    assert "Music/Artist A/Mixed/cover.jpg" in files.tree and "Music/Empty before" not in files.tree
 
 
 def test_on_a_usb_drive_no_hidden_folder_is_removed(iq_device, caplog):
@@ -245,3 +320,22 @@ def test_the_command_line_says_the_empty_folders_it_removed_on_a_usb_drive(
         assert main(["music", "remove", "Album B", "--apply"]) == 0
     assert capsys.readouterr().out.splitlines()[-2:] == said
     assert "Music/Artist A/Album B" not in _folders(storage.root)
+
+
+@pytest.mark.parametrize(("language", "said"), [
+    ("en", ["Removed 2 files.", "Removed 1 empty folder."]),
+    ("pl", ["Usunięto 2 pliki.", "Usunięto 1 pusty folder."])])
+def test_the_command_line_removes_the_folders_left_empty_over_mtp(
+        iq_device, monkeypatch, xdg, capsys, language, said):
+    from fakes import in_language
+
+    _storage, dev = iq_device
+    mtp, files = _over_mtp()
+    monkeypatch.setattr(cli, "open_device", lambda args: (mtp, dev))
+    try:
+        with in_language(language):
+            assert main(["music", "remove", "Album B", "--apply"]) == 0
+    finally:
+        files.clean()
+    assert capsys.readouterr().out.splitlines()[-2:] == said
+    assert "Music/Artist A/Album B" not in files.tree and "Music/Artist A" in files.tree

@@ -394,10 +394,17 @@ class _MtpFile:
         return "mtp://Made_Up_Device/Internal/" + self.path
 
     def delete(self, cancellable=None):
-        """A file deleted at once (a folder: refused, gvfs refuses one with anything in it);
-        its folder stays, also when it has an entry of its own no more."""
+        """A file deleted at once, its folder staying, also when it has an entry of its own no
+        more; a folder only when nothing is in it (gvfs refuses one with anything in it:
+        "not empty"), never the root."""
         self.files.calls.append("delete")
-        if self.files.is_folder(self.path) or self.path not in self.files.tree:
+        if self.path and self.files.is_folder(self.path) and not self.files.children(self.path):
+            del self.files.tree[self.path]
+            return
+        if self.files.is_folder(self.path):
+            raise GLib.Error.new_literal(Gio.io_error_quark(), "made-up refusal: not empty",
+                                         Gio.IOErrorEnum.NOT_EMPTY)
+        if self.path not in self.files.tree:
             raise GLib.Error.new_literal(Gio.io_error_quark(), "made-up refusal",
                                          Gio.IOErrorEnum.FAILED)
         del self.files.tree[self.path]

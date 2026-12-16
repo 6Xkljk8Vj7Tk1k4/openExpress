@@ -93,3 +93,41 @@ def test_a_playlist_not_on_this_computer_asks_for_a_file(in_the_window):
                   lambda win, title, name, patterns, not_local, then: asked.append(not_local))
     music_page.MusicPage.choose_playlist(types.SimpleNamespace(add_playlist=None))
     assert asked == ["Choose a file stored on this computer"]
+
+
+def test_the_trash_over_mtp_removes_the_folders_the_file_left_empty(in_the_window):
+    """The user's way over MTP: the trash, the yes, the removal on the device (GioStorage on
+    made-up gvfs files): the album and the artist the file left empty go, the folder of the
+    kind and a folder with anything in it stay; the toast says the file alone."""
+    from gio_fake import MtpFiles
+
+    from openexpress.device.gio_storage import GioStorage
+
+    questions = []
+    in_the_window("confirm", lambda _parent, name, heading, body, *answers, **_kw:
+                  questions.append(answers))
+    files = MtpFiles({"Music": None, "Music/Someone": None, "Music/Someone/Album": None,
+                      "Music/Someone/Album/Morning Song.mp3": b"a",
+                      "Music/Kept": None, "Music/Kept/cover.jpg": b"not music"})
+    mtp = GioStorage("mtp://Made_Up_Device/Internal")
+    mtp.root = files.file()
+    win, section = page_window("music")
+    folder = types.SimpleNamespace(path="Music/")
+    targets = {music.KINDS["track"]: [folder], music.PLAYLIST: [folder]}
+    dev = types.SimpleNamespace(targets=lambda datatype: targets.get(datatype, []), unit_id=None)
+    win.session = device_session(device=dev, storage=mtp)
+    win.choose_music = win.choose_playlist = lambda *a, **kw: None
+    win.load_section = lambda key, force=False: None
+    win.toasts = []
+    win.toast = win.toasts.append
+    window_methods(win, ["show_music", "confirm_remove_music", "remove_music", "_removed_files"])
+    win.show_music(([TRACK], []), free=None)
+    try:
+        trash(section, "Remove Morning Song.mp3").emit("clicked")
+        ((yes,),) = questions
+        yes.run()
+    finally:
+        files.clean()
+    assert files.tree == {"Music": None, "Music/Kept": None,
+                          "Music/Kept/cover.jpg": b"not music"}
+    assert win.toasts == ["Removed 1 file"]
