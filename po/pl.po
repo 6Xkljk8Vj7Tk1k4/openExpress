@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 21:50+0100\n"
+"POT-Creation-Date: 2026-12-15 19:57+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -12806,11 +12806,13 @@ msgctxt "satellite data"
 msgid "Experimental"
 msgstr "Eksperymentalne"
 
-#. TRANSLATORS: in the subtitle of the row Satellite Data while its switch is off
+#. TRANSLATORS: in the subtitle of the row Satellite Data while its switch is off: once
+#. turned on, each sync updates them, and so does the button the row then shows (in
+#. Polish plural, as "dane satelitarne")
 #: openexpress/gui/words.py
 #, python-brace-format
-msgid "when on, each sync updates it"
-msgstr "po włączeniu aktualizuje je każda synchronizacja"
+msgid "when on, updated by each sync or on demand"
+msgstr "po włączeniu aktualizowane przy każdej synchronizacji albo na żądanie"
 
 #. TRANSLATORS: in the subtitle of the row Satellite Data: when the last sync wrote them,
 #. e.g. "updated yesterday, 20:39"
@@ -12846,7 +12848,16 @@ msgctxt "satellite data"
 msgid "written by openExpress {when}"
 msgstr "zapisane przez openExpress {when}"
 
-#. TRANSLATORS: in the subtitle of the row Satellite Data: on, not written yet
+#. TRANSLATORS: in the subtitle of the row Satellite Data: on, not written yet; the button
+#. beside it, an icon in the same row, updates them now (in Polish plural, as "dane
+#. satelitarne")
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "the next sync or the button beside it updates it"
+msgstr "zaktualizuje je następna synchronizacja albo przycisk obok"
+
+#. TRANSLATORS: in `openexpress status`, after "on": the satellite data is on, not written
+#. yet
 #: openexpress/gui/words.py
 #, python-brace-format
 msgid "the next sync updates it"

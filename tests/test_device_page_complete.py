@@ -491,7 +491,8 @@ def test_the_satellite_data_row_says_off_updated_and_turned_off(clock, language)
     at = datetime.fromtimestamp(written).strftime("%H:%M")
     if language == "en":
         assert said == {
-            "off": ("Satellite Data", False, f"Experimental{NB}· when on, each sync updates it"),
+            "off": ("Satellite Data", False,
+                    f"Experimental{NB}· when on, updated by each sync or on demand"),
             # Nothing of the device read in this connection: when openExpress wrote them.
             "updated": ("Satellite Data", True,
                         f"Experimental{NB}· written by openExpress yesterday, {at}"),
@@ -500,7 +501,8 @@ def test_the_satellite_data_row_says_off_updated_and_turned_off(clock, language)
     else:
         assert said == {
             "off": ("Dane satelitarne", False,
-                    f"Eksperymentalne{NB}· po włączeniu aktualizuje je każda synchronizacja"),
+                    (f"Eksperymentalne{NB}· po włączeniu aktualizowane przy każdej"
+                     " synchronizacji albo na żądanie")),
             "updated": ("Dane satelitarne", True,
                         f"Eksperymentalne{NB}· zapisane przez openExpress wczoraj, {at}"),
             "stopped": ("Dane satelitarne", False,
@@ -547,21 +549,22 @@ def test_the_satellite_data_row_of_a_watch_that_hides_gpe_and_gpes(clock, langua
     wait = datetime.fromtimestamp(until).strftime("%H:%M")
     if language == "en":
         assert said == {
-            "off": f"Experimental{NB}· when on, each sync updates it",
+            "off": f"Experimental{NB}· when on, updated by each sync or on demand",
             "read now": f"Experimental{NB}· the data on the device is current",
             "read, a day old": f"Experimental{NB}· the data on the device is 1 day old",
             # Nothing read in this connection: no word of the device's data.
-            "current": f"Experimental{NB}· the next sync updates it",
+            "current": f"Experimental{NB}· the next sync or the button beside it updates it",
             "updated": f"Experimental{NB}· written by openExpress yesterday, {at}",
             "wait": f"Experimental{NB}· not updated: Garmin's server asks to wait until {wait}",
             "not taken": "Turned off: the device did not take the last file",
             "gone twice": "Turned off: the written file disappeared twice"}
     else:
         assert said == {
-            "off": f"Eksperymentalne{NB}· po włączeniu aktualizuje je każda synchronizacja",
+            "off": (f"Eksperymentalne{NB}· po włączeniu aktualizowane przy każdej synchronizacji albo"
+                    " na żądanie"),
             "read now": f"Eksperymentalne{NB}· dane na urządzeniu są aktualne",
             "read, a day old": f"Eksperymentalne{NB}· dane na urządzeniu mają 1 dzień",
-            "current": f"Eksperymentalne{NB}· zaktualizuje je następna synchronizacja",
+            "current": f"Eksperymentalne{NB}· zaktualizuje je następna synchronizacja albo przycisk obok",
             "updated": f"Eksperymentalne{NB}· zapisane przez openExpress wczoraj, {at}",
             "wait": (f"Eksperymentalne{NB}· nie zaktualizowano: serwer Garmina prosi o{NB}przerwę"
                      f" do {wait}"),
@@ -578,7 +581,7 @@ def test_the_satellite_data_switch_turns_them_on_and_off_for_the_device(clock):
     row = _satellite_row(win)
     row.set_active(True)  # turned on again after a rejection: the next sync tries once more
     assert satellite.load(UNIT) == satellite.State(on=True)
-    assert row.get_subtitle() == f"Experimental{NB}· the next sync updates it"
+    assert row.get_subtitle() == f"Experimental{NB}· the next sync or the button beside it updates it"
     row.set_active(False)
     assert satellite.load(UNIT) == satellite.State()
 
