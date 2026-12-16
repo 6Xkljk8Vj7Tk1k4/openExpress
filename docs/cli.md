@@ -51,7 +51,7 @@ the two are separate installations, see
 | `openexpress register [--apply]` | experimental: add the connected device to the Garmin account you are signed in to ([details](#register)) |
 | `openexpress music` | music, podcasts and audiobooks on the device, playlists, free space |
 | `openexpress music add PATH… [--as track\|podcast\|audiobook] [--playlist NAME] [--apply]` | copy files (music as Artist/Album, podcasts and audiobooks by album); `--playlist` also makes a playlist of them |
-| `openexpress music playlist FILE.m3u [--name NAME] [--apply]`, `music remove TEXT… [--apply]` | write a playlist as `.m3u8`; remove files whose name, artist or album folder matches TEXT (at least 3 characters) |
+| `openexpress music playlist FILE.m3u [--name NAME] [--apply]`, `music remove TEXT… [--apply]` | write a playlist as `.m3u8`; remove files whose name, artist or album folder matches TEXT (at least 3 characters); the album and artist folders the removal leaves empty go too |
 | `openexpress gui` | application window (GTK 4 + libadwaita): device, sync, updates, maps, courses, apps, music, activities, Device Status |
 | `openexpress watch` | background service: sync when a device is connected, with a notification |
 | `openexpress install-desktop [--remove] [--apply]` | the menu entry **openExpress (source)** and the systemd user service of the version from source (in the Flatpak it does nothing); first it removes what an older version from source wrote under the Flatpak's ID (only its own menu entries and the program's own icons); `--remove` removes them all |

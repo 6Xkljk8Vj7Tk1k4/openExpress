@@ -194,8 +194,9 @@ The map data is © OpenStreetMap contributors, under the Open Database License.
   `maps install/update/remove` (old map files indicated by the server; of a map newer than the
   server knows, its files as the device lists them), `maps cleanup` (files of older map versions
   that Garmin's server lists and no map on the device uses), `maps remove --own`,
-  `music remove`, `apps remove`, `courses remove` and `diagnostics --free-space` (older memory
-  dumps and the files of updates the device did not install; in the window **Free Up Space** →
+  `music remove` (with the album and artist folders the removal leaves empty), `apps remove`,
+  `courses remove` and `diagnostics --free-space` (older memory dumps and the files of updates
+  the device did not install; in the window **Free Up Space** →
   **Remove**, see [Device Status](guide.md#device-status)). On the command line this happens
   only with `--apply`; without it, a dry run lists the files.
 - Before writing a software update, openExpress deletes a file of the same name in another letter
