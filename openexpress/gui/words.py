@@ -1923,8 +1923,10 @@ def satellite_subtitle(state, now: datetime, waits: bool = False, times=None) ->
     # experimental (in Polish plural, as "dane satelitarne")
     first = pgettext("satellite data", "Experimental")
     if not state.on:
-        # TRANSLATORS: in the subtitle of the row Satellite Data while its switch is off
-        return caption(first, _("when on, each sync updates it"))
+        # TRANSLATORS: in the subtitle of the row Satellite Data while its switch is off: once
+        # turned on, each sync updates them, and so does the button the row then shows (in
+        # Polish plural, as "dane satelitarne")
+        return caption(first, _("when on, updated by each sync or on demand"))
     if state.error:
         # TRANSLATORS: in the subtitle of the row Satellite Data: the last sync did not update
         # them; {reason} says why
@@ -1940,15 +1942,15 @@ def satellite_subtitle(state, now: datetime, waits: bool = False, times=None) ->
         # unplugged (in Polish plural, as "dane satelitarne")
         taken_in = pgettext("satellite data", "the device takes it in once unplugged")
         return caption(first, updated, taken_in)
-    return caption(first, satellite_now_words(state, now, times))
+    return caption(first, satellite_now_words(state, now, times, in_window=True))
 
 
-def satellite_now_words(state, now: datetime, times=None) -> str:
+def satellite_now_words(state, now: datetime, times=None, in_window: bool = False) -> str:
     """What is known of the satellite data of a device that has them on, the same in the row of
     the device page and in `openexpress status`: by `times` (the times in the headers of its
     files read in this connection: satellite.device_age), current or how old; without them, when
     openExpress last wrote them, never a guess of their age; without that, that the next sync
-    updates them."""
+    updates them (`in_window`: or the row's button, which the command line does not have)."""
     from openexpress import satellite
 
     age = satellite.device_age(times, now.timestamp())
@@ -1965,7 +1967,13 @@ def satellite_now_words(state, now: datetime, times=None) -> str:
         # {when}: e.g. "3 days ago", "yesterday, 20:39" (in Polish plural, as "dane
         # satelitarne")
         return pgettext("satellite data", "written by openExpress {when}").format(when=when)
-    # TRANSLATORS: in the subtitle of the row Satellite Data: on, not written yet
+    if in_window:
+        # TRANSLATORS: in the subtitle of the row Satellite Data: on, not written yet; the button
+        # beside it, an icon in the same row, updates them now (in Polish plural, as "dane
+        # satelitarne")
+        return _("the next sync or the button beside it updates it")
+    # TRANSLATORS: in `openexpress status`, after "on": the satellite data is on, not written
+    # yet
     return _("the next sync updates it")
 
 

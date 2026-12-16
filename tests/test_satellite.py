@@ -1158,7 +1158,7 @@ def test_turned_off_the_opening_opens_no_session_for_them(tmp_path, clock, never
     win, _s = opening(storage, device, in_the_window)
     assert storage.sessions == 0 and win.run_task.calls == []
     assert win.satellite_row.get_subtitle() == (
-        f"Experimental{NB}· when on, each sync updates it")
+        f"Experimental{NB}· when on, updated by each sync or on demand")
 
 
 @pytest.mark.needs_display
@@ -1200,7 +1200,7 @@ def test_a_watch_not_known_is_found_at_the_opening_and_offered_them_off(
     assert s.satellite.kind == satellite.RXNETWORKS and not s.satellite.on
     assert win.satellite_row.get_visible()
     assert win.satellite_row.get_subtitle() == (
-        f"Experimental{NB}· when on, each sync updates it")
+        f"Experimental{NB}· when on, updated by each sync or on demand")
     opening(storage, device, in_the_window)
     assert storage.sessions == 1
 
@@ -1537,7 +1537,7 @@ def test_a_watch_that_shows_cpe_bin_of_the_rxnetworks_kind_is_offered_it_at_the_
     win, s = opened_page(storage, device, in_the_window, monkeypatch)
     assert win.satellite_row.get_visible() and not win.satellite_row.get_active()
     assert win.satellite_row.get_subtitle() == (
-        f"Experimental{NB}· when on, each sync updates it")
+        f"Experimental{NB}· when on, updated by each sync or on demand")
     assert (s.satellite.kind, list(s.satellite.files)) == (satellite.RXNETWORKS, ["CPE.BIN"])
     assert storage.sessions == 0  # read through the file manager
     win.satellite_row.set_active(True)
