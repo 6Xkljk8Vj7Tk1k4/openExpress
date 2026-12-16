@@ -163,7 +163,7 @@ def test_over_mtp_only_the_folders_this_removal_left_empty_go(iq_device):
                                      "Music/Solo/Only/05 Song.mp3"], music.kind_roots(dev))
     finally:
         files.clean()
-    assert removed.folders == ["Music/Solo/Only", "Music/Artist A/Album B", "Music/Solo"]
+    assert removed.folders == ["Music/Artist A/Album B", "Music/Solo/Only", "Music/Solo"]
     assert files.tree == {"Music": None, "Music/Artist A": None, "Music/Artist A/Mixed": None,
                           "Music/Empty before": None,
                           "Music/Artist A/Mixed/cover.jpg": b"not music"}
