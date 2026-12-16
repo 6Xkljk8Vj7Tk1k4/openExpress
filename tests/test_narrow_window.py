@@ -1973,6 +1973,28 @@ def test_the_row_of_the_satellite_data_fits_the_narrowest_window(narrow_window, 
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on, nothing written yet"])
+def test_the_row_of_the_satellite_data_off_or_not_written_fits_the_narrowest_window(
+        narrow_window, language, on):
+    """Its subtitle says what updates them: each sync or the button (off), the next sync or the
+    button beside it (on, nothing written yet); it wraps."""
+    from openexpress import satellite
+    from openexpress.gui.device_page import show_satellite
+
+    win = narrow_window(language)
+    _resize(win, NARROWEST, 800)
+    _fill(win, "device")
+    win.session.satellite = satellite.State(on=on, kind=satellite.RXNETWORKS)
+    show_satellite(win)
+    win.navigation.set_animate_transitions(False)
+    win.navigation.push(win.device_view)
+    win.select_section("watch")
+    _iterate(0.3)
+    assert win.satellite_row.get_visible() and win.satellite_row.get_subtitle()
+    _assert_fits(win.device_view, win)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_the_bar_with_stop_waiting_fits_the_narrowest_window(narrow_window, language):
     """The bar at the bottom while TrueUp waits, with Stop Waiting."""
     import threading
