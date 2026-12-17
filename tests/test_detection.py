@@ -267,8 +267,8 @@ def test_open_device_storage_records_the_usb_id(sysfs, monkeypatch):
         def _f(self, name):
             return FakeFile(self.label + name)
 
-        def exists(self, path):
-            return self.label.endswith("Internal Storage")
+        def resolve(self, path):
+            return path if self.label.endswith("Internal Storage") else None
 
     monkeypatch.setattr(gio_storage, "GioStorage", Storage)
     for uri in (None, NAMED):  # found automatically, or given with --device-uri
@@ -3978,8 +3978,8 @@ def plugged(tmp_path, monkeypatch):
         def _f(self, name):
             raise AssertionError("no sub-folders here")
 
-        def exists(self, path):
-            return world.files
+        def resolve(self, path):
+            return path if world.files else None
 
     world.files = True
     monkeypatch.setattr(gio_storage, "GioStorage", Storage)
