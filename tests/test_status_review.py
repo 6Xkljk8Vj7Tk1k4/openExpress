@@ -1005,7 +1005,7 @@ def test_a_watch_slow_to_list_its_folders_is_not_said_to_have_stopped_responding
     gets its answers. No banner, the device stays open, both readings end."""
     from gio_fake import SlowListings
 
-    plan = SlowListings(SLOW_LIMIT * 0.4)
+    plan = SlowListings(SLOW_LIMIT * 0.6, count=2)
     win, s = over_gvfs(plan)
     began = time.monotonic()
     wait(lambda: win.session is not s or (
