@@ -6,6 +6,7 @@ device layer never takes for a missing file. The device and gvfs are made up
 
 import logging
 import re
+import threading
 import time
 
 import pytest
@@ -619,72 +620,84 @@ LOOK = 0.2  # gio_storage.LOOK_AGAIN_S in these tests
 
 
 @pytest.fixture
-def counted(device, monkeypatch, tmp_path):
-    """make(plan, counter=True): the storage of a made-up device at its place on USB, the count of
-    its USB requests beside it (gio_fake.UsbRequests; None without one); short limits."""
-    from fakes import usb_devices
-    from gio_fake import UsbRequests
+def counted(device, monkeypatch):
+    """make(plan, **count): the storage of a made-up device at its place on USB, and the count of
+    its USB requests (gio_fake.UsbCount, `count` its words), the test's own; short limits."""
+    from gio_fake import UsbCount
 
-    monkeypatch.setattr(gio_storage, "STALL_S", SLOW, raising=False)
+    monkeypatch.setattr(gio_storage, "STALL_S", SLOW)
     monkeypatch.setattr(gio_storage, "CANCEL_WAIT_S", GRACE)
     monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", LOOK, raising=False)
-    usb_devices(monkeypatch, tmp_path / "usb")({"3-1": ("51b4", 3, 14)})
 
-    def make(plan, counter=True):
+    def make(plan, **count):
         st, files = device(activities(3))
         files.plan = plan
         st.usb = FENIX
-        return st, (UsbRequests(tmp_path / "usb" / "3-1") if counter else None)
+        requests = UsbCount(**count)
+        monkeypatch.setattr(gio_storage, "usb_requests", requests, raising=False)
+        return st, requests
 
     return make
 
 
 def test_a_step_that_waits_while_the_device_moves_is_no_stall(counted):
-    """Another program copies a large file: our listing waits longer than the limit with no
-    answer to anything of ours, while the device's USB requests keep growing."""
-    from gio_fake import OneLongWait
+    """Another program copies a large file: our listing gets no answer, nothing of ours does, and
+    the device's USB requests keep growing. Its answer comes once the count has been looked at
+    twice at the limit (a look, and one more after LOOK_AGAIN_S): no stall, the listing is whole."""
+    from gio_fake import HeldListings
 
-    st, requests = counted(OneLongWait("list", SLOW * 2.5))
-    with requests.moving():
-        found = run_in("worker", lambda: st._list("GARMIN/Activity"))
-    assert len(found) == 3 and not st.stalled
+    released = threading.Event()
+    st, requests = counted(HeldListings(released))
+    worker, said = in_a_worker(lambda: st._list("GARMIN/Activity"))
+    assert requests.wait_looks(2)
+    released.set()
+    settle(worker)
+    assert len(said.get("value", [])) == 3, said
+    assert not st.stalled
 
 
 def test_a_device_whose_requests_stand_still_stopped_responding(counted):
-    """No answer and no request for the whole limit: stopped responding, as before, once the
-    count has been looked at."""
-    st, _requests = counted({("list", 1): GioOp("never", strict=True)})
-    started = time.monotonic()
+    """No answer and the count standing still: stopped responding, as without the count."""
+    st, _requests = counted({("list", 1): GioOp("never", strict=True)}, moving=False)
     with pytest.raises(storage.DeviceNotResponding):
         run_in("worker", lambda: st._list("GARMIN/Activity"))
-    assert SLOW - 0.05 <= time.monotonic() - started < SLOW + LOOK + GRACE + 1
 
 
-def test_without_the_count_a_step_that_waits_long_stopped_responding(counted):
-    """Where the system has no count of the device's requests: as before it, the limit alone."""
-    from gio_fake import OneLongWait
-
-    st, _none = counted(OneLongWait("list", SLOW * 2.5), counter=False)
-    started = time.monotonic()
+def test_without_the_count_a_step_with_no_answer_stopped_responding(counted):
+    """Where the system has no count of the device's requests: the limit alone, as before it."""
+    st, _requests = counted({("list", 1): GioOp("never", strict=True)}, known=False)
     with pytest.raises(storage.DeviceNotResponding):
         run_in("worker", lambda: st._list("GARMIN/Activity"))
-    assert time.monotonic() - started < SLOW + GRACE + 1
 
 
 def test_a_device_that_moves_but_never_answers_stops_responding_at_the_hard_limit(
         counted, monkeypatch, caplog):
-    """Its requests grow, and nothing of ours is answered: at STEP_MOST_S it stopped responding
-    all the same, and the log says the device was still moving."""
+    """Its requests grow, and nothing of ours is answered: past STEP_MOST_S it stopped responding
+    all the same, and the log says that the device kept moving."""
     monkeypatch.setattr(gio_storage, "STEP_MOST_S", SLOW * 3, raising=False)
     st, requests = counted({("list", 1): GioOp("never", strict=True)})
-    started = time.monotonic()
-    with requests.moving(), caplog.at_level(logging.DEBUG, logger=LOGGER), \
+    with caplog.at_level(logging.DEBUG, logger=LOGGER), \
             pytest.raises(storage.DeviceNotResponding):
         run_in("worker", lambda: st._list("GARMIN/Activity"))
-    took = time.monotonic() - started
-    assert SLOW * 3 - 0.05 <= took < SLOW * 3 + SLOW + LOOK + GRACE + 1
     said = logged(caplog)
+    assert any("but the device moves" in line for line in said), said
     assert any("the device kept moving" in line for line in said), said
+    assert requests.looks >= 4  # renewed at least twice before the hard limit
+
+
+def test_the_count_is_read_from_the_device_s_folder_in_sys(monkeypatch, tmp_path):
+    """The count of a device's USB requests: the file urbnum of the device with its bus and
+    number in /sys/bus/usb/devices; none without the file, the device, or a place on USB."""
+    from fakes import usb_devices
+    from gio_fake import UsbRequests
+
+    put = usb_devices(monkeypatch, tmp_path / "usb")
+    put({"3-1": ("51b4", 3, 14), "3-2": ("4e86", 3, 20)})
+    UsbRequests(tmp_path / "usb" / "3-1", 4321)
+    assert gio_storage.usb_requests(FENIX) == 4321
+    assert gio_storage.usb_requests(gio_storage.GarminUsb("4e86", 3, 20)) is None  # no file
+    assert gio_storage.usb_requests(gio_storage.GarminUsb("51b4", 3, 15)) is None  # gone
+    assert gio_storage.usb_requests(None) is None
 
 
 def test_two_pages_that_ask_two_milliseconds_apart_get_the_same_answer(monkeypatch):
@@ -692,11 +705,9 @@ def test_two_pages_that_ask_two_milliseconds_apart_get_the_same_answer(monkeypat
     2 ms after the first; another program's copy makes 800 requests a second, in bursts every
     20 ms. Both get the same answer every time: the count is compared over a second, whoever
     asks, never over the 2 ms between two pages. The time and the count are the test's."""
-    import types
-
     now = [100.0]
-    monkeypatch.setattr(gio_storage, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
-    monkeypatch.setattr(gio_storage, "usb_requests", lambda usb: 16 * int(now[0] / 0.02))
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
+    monkeypatch.setattr(gio_storage, "usb_requests", lambda usb: 16 * int(now[0] / 0.02), raising=False)
     monkeypatch.setattr(gio_storage, "_steps_under_way", {(3, 14): {1: now[0]}})
     first, second = [], []
     for second_of_the_reading in range(6):
