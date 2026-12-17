@@ -667,6 +667,63 @@ class SlowListings:
             return GioOp("before", says=None, delay_s=self.takes_s * (self.count + 0.5))
 
 
+class UsbRequests:
+    """The kernel's count of USB requests of a made-up device: the file urbnum in its folder of a
+    made-up /sys/bus/usb/devices (fakes.usb_devices), standing still, or growing by `per_s` a second
+    while `moving()`: another program at work on the device."""
+
+    def __init__(self, folder):
+        self.path = folder / "urbnum"
+        self.count = 0
+        self._write()
+
+    def _write(self):
+        part = self.path.with_name(".urbnum.part")
+        part.write_text(f"{int(self.count)}\n")
+        part.replace(self.path)  # never half a number to a reader
+
+    @contextlib.contextmanager
+    def moving(self, per_s=800):
+        stop = threading.Event()
+
+        def work():
+            while not stop.wait(0.02):
+                self.count += per_s * 0.02
+                self._write()
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        try:
+            yield self
+        finally:
+            stop.set()
+            thread.join()
+
+
+class OneLongWait:
+    """A plan of MtpFiles: the first call of `kind` answered after `delay_s`, every other at once."""
+
+    def __init__(self, kind, delay_s):
+        self.kind, self.delay_s, self.given = kind, delay_s, False
+
+    def get(self, key):
+        if key[0] != self.kind or self.given:
+            return None
+        self.given = True
+        return GioOp("before", says=None, delay_s=self.delay_s)
+
+
+class EveryCallSlow:
+    """A plan of MtpFiles on a device another program keeps busy: every listing answered after
+    `delay_s`, as the end of the file it copies."""
+
+    def __init__(self, delay_s):
+        self.delay_s = delay_s
+
+    def get(self, key):
+        return GioOp("before", says=None, delay_s=self.delay_s) if key[0] == "list" else None
+
+
 class NoAnswers:
     """A plan of MtpFiles on a device that stopped responding: nothing is answered."""
 

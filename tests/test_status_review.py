@@ -953,7 +953,7 @@ def over_gvfs(review, monkeypatch, tmp_path):
     program's own storage of a device over MTP, plugged in and opened as the user does it, with
     the check for updates and the poll of USB as they are. Returns the window and its session;
     from its opening on the device answers as `plan` says."""
-    from gio_fake import MtpFiles
+    from gio_fake import MtpFiles, UsbRequests
 
     from openexpress.device import gio_storage
     from openexpress.gui.app import MainWindow
@@ -964,11 +964,13 @@ def over_gvfs(review, monkeypatch, tmp_path):
     monkeypatch.setattr(MainWindow, "_poll_usb", DeviceDetection._poll_usb)
     monkeypatch.setattr(gio_storage, "STALL_S", SLOW_LIMIT)
     monkeypatch.setattr(gio_storage, "CANCEL_WAIT_S", 0.1)
+    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", 0.3, raising=False)
     monkeypatch.setattr(gio_storage, "find_devices", list)  # nothing of this computer
     usb_devices(monkeypatch, tmp_path / "usb")({"3-1": ("51b4", 3, 14)})
     made = []
 
-    def plug_in(plan):
+    def plug_in(plan, counter=False):
+        """`counter`: the count of the watch's USB requests (UsbRequests) beside it."""
         r = review("en", WIDE)
         shape = SHAPES["watch"]
         root = r.root / "slow"
@@ -990,6 +992,7 @@ def over_gvfs(review, monkeypatch, tmp_path):
 
         monkeypatch.setattr(MainWindow, "show_device", show_device)
         r.plugged["now"] = s
+        plug_in.requests = UsbRequests(tmp_path / "usb" / "3-1") if counter else None
         r.win.refresh_device()
         wait(lambda: files.plan is plan, "the watch opened")
         return r.win, s
@@ -1038,6 +1041,96 @@ def test_a_watch_that_answers_nothing_is_said_to_have_stopped_responding(over_gv
     assert win.start.banner.get_revealed()
     assert win.start.banner.get_title() == (
         "The device Made-up Watch stopped responding. Unplug it and plug it in again.")
+
+
+def test_a_watch_another_program_keeps_busy_is_not_said_to_have_stopped_responding(over_gvfs):
+    """Another program copies a large file to the watch just opened: a reading of the window waits
+    longer than the limit with no answer to anything of ours, while the watch's USB requests keep
+    growing. No banner, the device stays open, the readings end."""
+    from gio_fake import OneLongWait
+
+    win, s = over_gvfs(OneLongWait("list", SLOW_LIMIT * 2.5), counter=True)
+    with over_gvfs.requests.moving():
+        wait(lambda: win.session is not s or (
+            s.diagnostics_reading is not None and s.diagnostics_reading.is_set()
+            and win._update_check_session is None and s.diagnostics is not None),
+            "both readings")
+        win._poll_usb()
+    assert win.session is s and win._stalled == [] and not s.storage.stalled
+    assert not win.start.banner.get_revealed()
+
+
+def test_a_watch_whose_requests_stand_still_is_said_to_have_stopped_responding(over_gvfs):
+    """No answer to anything and no USB request either: the banner, as without the count."""
+    from gio_fake import NoAnswers
+
+    win, s = over_gvfs(NoAnswers(), counter=True)
+
+    def said():
+        win._poll_usb()
+        return win.session is None
+
+    wait(said, "the banner")
+    assert s.storage.stalled and win.start.banner.get_revealed()
+
+
+BUSY = "The device is busy, so this takes longer."
+
+
+def _readings_watched(win) -> list[tuple[str, str, str]]:
+    """(page, what its stack shows, the words under the title of its reading) each time either
+    changes, for every page of the device view."""
+    seen = []
+
+    def note(sec):
+        state = (sec.key, sec.stack.get_visible_child_name(), sec.loading.get_description() or "")
+        if not seen or seen[-1] != state:
+            seen.append(state)
+
+    for sec in win.sections.values():
+        sec.stack.connect("notify::visible-child-name", lambda _s, _p, sec=sec: note(sec))
+        sec.loading.connect("notify::description", lambda _p, _q, sec=sec: note(sec))
+    return seen
+
+
+@pytest.mark.parametrize("counter", [True, False], ids=["count", "no count"])
+def test_a_reading_that_waits_says_that_the_device_is_busy_then_the_words_go(over_gvfs,
+                                                                             monkeypatch, counter):
+    """Another program keeps the watch busy: every listing waits, and its USB requests grow. The
+    page that reads says under its title that the device is busy, until its reading ends; the
+    next reading starts without the words. Without the count of requests, never."""
+    from gio_fake import EveryCallSlow
+
+    from openexpress.device import gio_storage
+    from openexpress.gui import device_page
+
+    monkeypatch.setattr(gio_storage, "WAITING_STEP_S", 0.1, raising=False)
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 100, raising=False)
+    monkeypatch.setattr(device_page, "BUSY_SAID_AFTER_S", 0.5, raising=False)
+    win, s = over_gvfs(EveryCallSlow(0.2), counter=counter)
+    seen = _readings_watched(win)
+    with over_gvfs.requests.moving() if counter else contextlib.nullcontext():
+        win.select_section("activities")
+        sec = win.sections["activities"]
+        wait(lambda: not win.busy and sec.stack.get_visible_child_name() == "content",
+             "the page read at the opening", seconds=90)
+        win.activate_action("win.refresh", None)  # F5: the device and its pages read anew
+
+        def read_again() -> bool:
+            states = [shown for key, shown, _words in seen if key == "activities"]
+            return ("loading" in states and states[-1] == "content" and not win.busy)
+
+        wait(read_again, "the Activities page read again", seconds=90)
+    said = [(key, shown) for key, shown, words in seen if words == BUSY]
+    if not counter:
+        assert said == [], seen
+        return
+    assert ("activities", "loading") in said, seen
+    assert all(shown == "loading" for _key, shown in said), seen  # never over a page read
+    assert sec.loading.get_description() in (None, ""), "the words stay after the reading"
+    sec.show("loading")  # the next reading begins without them
+    assert sec.loading.get_description() in (None, "")
+    sec.show("content")
 
 
 # --- an offer whose file is on the device while the device does not list its component --------

@@ -233,6 +233,31 @@ def test_a_copy_that_waits_while_the_device_answers_another_work_is_no_stall(mtp
     assert query.get("value") == [len(data)] * 8 and not st.stalled
 
 
+@pytest.fixture
+def moving(monkeypatch, tmp_path):
+    """The count of the USB requests of the made-up watch at its place on USB (UsbRequests);
+    the count is looked at for 0.2 s at the limit."""
+    from fakes import usb_devices
+    from gio_fake import UsbRequests
+
+    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", 0.2, raising=False)
+    usb_devices(monkeypatch, tmp_path / "usb")({"3-1": ("51b4", 3, 14)})
+    return UsbRequests(tmp_path / "usb" / "3-1")
+
+
+def test_a_copy_without_progress_while_the_device_moves_is_no_stall(mtp, monkeypatch, moving):
+    """Another program's copy holds the device: our copy's first bytes come later than the
+    limit, while the device's USB requests keep growing."""
+    monkeypatch.setattr(gio_storage, "STALL_S", 0.5)
+    files, st, data = mtp()
+    st.usb = gio_storage.GarminUsb("51b4", 3, 14)
+    files.most = len(data)  # in one piece
+    files.copy_piece_delay_s = 1.3
+    with moving.moving():
+        got = whole_reads.whole_file(st, PATH, len(data), stream_of(st))
+    assert got == data and not st.stalled
+
+
 def test_the_log_says_the_pace_of_a_copy_without_a_name(mtp, caplog):
     caplog.set_level(logging.INFO, logger=LOGGER)
     _files, st, data = mtp()
@@ -460,6 +485,20 @@ def test_in_the_flatpak_a_copy_stalls_the_limit_after_the_last_answer_to_another
     assert isinstance(copied.get("error"), DeviceNotResponding)
     assert ended[0] >= 1.5 + 0.5 - 0.05  # five answers, then the limit
     assert gone(w.pid()) and left() == []
+
+
+def test_in_the_flatpak_a_copy_while_the_device_moves_stalls_at_the_hard_limit(
+        flatpak, monkeypatch, moving):
+    """The host's copy stops half-way while the device's requests keep growing: it goes on past
+    the limit, and stops at STEP_MOST_S."""
+    monkeypatch.setattr(gio_storage, "STEP_MOST_S", 2.0, raising=False)
+    w = flatpak("stall")
+    w.st.usb = gio_storage.GarminUsb("51b4", 3, 14)
+    started = time.monotonic()
+    with moving.moving(), pytest.raises(DeviceNotResponding):
+        whole_reads.whole_file(w.st, PATH, len(w.data), stream_of(w.st))
+    assert 2.0 - 0.05 <= time.monotonic() - started < 2.0 + 0.5 + 2
+    assert w.st.stalled and gone(w.pid()) and left() == []
 
 
 def test_in_the_flatpak_a_progress_that_raises_ends_the_copy_on_the_host(flatpak):

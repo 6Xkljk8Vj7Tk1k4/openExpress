@@ -613,6 +613,80 @@ def test_a_device_that_stops_after_an_answer_is_told_the_limit_after_it(two_read
     assert re.search(r"its last answer: 0\.[2-9] s after the beginning of this step; ", said), said
 
 
+# --- a device another program keeps busy: the kernel's count of its USB requests -------------
+
+LOOK = 0.2  # gio_storage.LOOK_AGAIN_S in these tests
+
+
+@pytest.fixture
+def counted(device, monkeypatch, tmp_path):
+    """make(plan, counter=True): the storage of a made-up device at its place on USB, the count of
+    its USB requests beside it (gio_fake.UsbRequests; None without one); short limits."""
+    from fakes import usb_devices
+    from gio_fake import UsbRequests
+
+    monkeypatch.setattr(gio_storage, "STALL_S", SLOW, raising=False)
+    monkeypatch.setattr(gio_storage, "CANCEL_WAIT_S", GRACE)
+    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", LOOK, raising=False)
+    usb_devices(monkeypatch, tmp_path / "usb")({"3-1": ("51b4", 3, 14)})
+
+    def make(plan, counter=True):
+        st, files = device(activities(3))
+        files.plan = plan
+        st.usb = FENIX
+        return st, (UsbRequests(tmp_path / "usb" / "3-1") if counter else None)
+
+    return make
+
+
+def test_a_step_that_waits_while_the_device_moves_is_no_stall(counted):
+    """Another program copies a large file: our listing waits longer than the limit with no
+    answer to anything of ours, while the device's USB requests keep growing."""
+    from gio_fake import OneLongWait
+
+    st, requests = counted(OneLongWait("list", SLOW * 2.5))
+    with requests.moving():
+        found = run_in("worker", lambda: st._list("GARMIN/Activity"))
+    assert len(found) == 3 and not st.stalled
+
+
+def test_a_device_whose_requests_stand_still_stopped_responding(counted):
+    """No answer and no request for the whole limit: stopped responding, as before, once the
+    count has been looked at."""
+    st, _requests = counted({("list", 1): GioOp("never", strict=True)})
+    started = time.monotonic()
+    with pytest.raises(storage.DeviceNotResponding):
+        run_in("worker", lambda: st._list("GARMIN/Activity"))
+    assert SLOW - 0.05 <= time.monotonic() - started < SLOW + LOOK + GRACE + 1
+
+
+def test_without_the_count_a_step_that_waits_long_stopped_responding(counted):
+    """Where the system has no count of the device's requests: as before it, the limit alone."""
+    from gio_fake import OneLongWait
+
+    st, _none = counted(OneLongWait("list", SLOW * 2.5), counter=False)
+    started = time.monotonic()
+    with pytest.raises(storage.DeviceNotResponding):
+        run_in("worker", lambda: st._list("GARMIN/Activity"))
+    assert time.monotonic() - started < SLOW + GRACE + 1
+
+
+def test_a_device_that_moves_but_never_answers_stops_responding_at_the_hard_limit(
+        counted, monkeypatch, caplog):
+    """Its requests grow, and nothing of ours is answered: at STEP_MOST_S it stopped responding
+    all the same, and the log says the device was still moving."""
+    monkeypatch.setattr(gio_storage, "STEP_MOST_S", SLOW * 3, raising=False)
+    st, requests = counted({("list", 1): GioOp("never", strict=True)})
+    started = time.monotonic()
+    with requests.moving(), caplog.at_level(logging.DEBUG, logger=LOGGER), \
+            pytest.raises(storage.DeviceNotResponding):
+        run_in("worker", lambda: st._list("GARMIN/Activity"))
+    took = time.monotonic() - started
+    assert SLOW * 3 - 0.05 <= took < SLOW * 3 + SLOW + LOOK + GRACE + 1
+    said = logged(caplog)
+    assert any("the device kept moving" in line for line in said), said
+
+
 # --- the log ---------------------------------------------------------------------------------
 
 

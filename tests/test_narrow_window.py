@@ -3900,6 +3900,32 @@ def test_updates_written_through_its_own_session_are_as_any_other_and_told(narro
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_the_words_of_a_busy_device_under_a_reading_fit_the_narrowest_window(narrow_window,
+                                                                              monkeypatch, language):
+    """While a page reads a device another program keeps busy, the words under its title say so,
+    whole, in the narrowest window; they go with the reading."""
+    from openexpress.gui import device_page, words
+
+    monkeypatch.setattr(device_page, "device_busy", lambda win: True, raising=False)
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 50, raising=False)
+    monkeypatch.setattr(device_page, "BUSY_SAID_AFTER_S", 0.1, raising=False)
+    win = narrow_window(language, width=NARROWEST)
+    key = _fill(win, "activities")
+    win.navigation.set_animate_transitions(False)
+    win.navigation.push(win.device_view)
+    win.select_section(key)
+    sec = win.sections[key]
+    sec.show("loading")
+    assert turn_until(lambda: bool(sec.loading.get_description())), "no words under the title"
+    assert sec.loading.get_description() == words.device_busy_text()
+    _iterate(0.2)
+    _assert_fits(win.get_content(), win)
+    assert 0 < win.get_width() <= NARROWEST
+    sec.show("content")
+    assert not sec.loading.get_description()
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 @pytest.mark.parametrize("width", [NARROWEST, 900], ids=["360", "900"])
 def test_the_check_of_a_file_on_the_device_says_how_far_it_is(narrow_window, language, width):
     """While the Updates page reads a file on the device whole to compare it with the server's,
