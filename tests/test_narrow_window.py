@@ -19,6 +19,7 @@ from fakes import (
     DRIVE_NEW_MAP,
     DRIVE_SPACE,
     Waits,
+    busy_words,
     colours_of,
     descendants,
     device_session,
@@ -3926,9 +3927,9 @@ def test_the_words_of_a_busy_device_under_a_reading_fit_the_narrowest_window(nar
     sec = _busy_reading(win, monkeypatch, "activities")
     for _look in range(device_page.BUSY_SAID_AFTER - 1):
         sec._busy_look()
-    assert not sec.loading.get_description()
+    assert busy_words(sec) == ""
     sec._busy_look()
-    assert sec.loading.get_description() == words.device_busy_text()
+    assert busy_words(sec) == words.device_busy_text()
     _iterate(0.2)
     _assert_fits(win.get_content(), win)
     assert 0 < win.get_width() <= NARROWEST
@@ -3944,13 +3945,55 @@ def test_the_words_go_before_the_page_read_is_shown(narrow_window, monkeypatch):
     sec = _busy_reading(win, monkeypatch, "activities")
     for _look in range(device_page.BUSY_SAID_AFTER):
         sec._busy_look()
-    seen = []
+    assert busy_words(sec)
+    seen = []  # at the moment the page read is shown: the words still under the title
     sec.stack.connect("notify::visible-child-name",
-                      lambda stack, _p: seen.append(("shown", stack.get_visible_child_name())))
-    sec.loading.connect("notify::description",
-                        lambda page, _p: seen.append(("words", page.get_description() or "")))
+                      lambda stack, _p: seen.append((stack.get_visible_child_name(),
+                                                     busy_words(sec))))
     sec.show("content")
-    assert seen == [("words", ""), ("shown", "content")]
+    assert seen == [("content", "")]
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("key", ["activities", "courses"])
+def test_the_words_of_a_busy_device_are_a_dimmed_caption_under_the_title(
+        narrow_window, monkeypatch, key, scheme):
+    """The words under the title of a reading are a caption, as the window's other captions
+    (dim-label, caption): smaller than the title and fainter than it as drawn, in the dark and
+    the light theme, on a page with a small title and one with a large one."""
+    from gi.repository import Adw, Gtk
+    from test_chip_looks import _drawn, _ink, _lightness
+
+    from openexpress.gui import device_page, words
+
+    manager = Adw.StyleManager.get_default()
+    before = manager.get_color_scheme()
+    manager.set_color_scheme(Adw.ColorScheme.FORCE_DARK if scheme == "dark"
+                             else Adw.ColorScheme.FORCE_LIGHT)
+    try:
+        win = narrow_window("en", width=NARROWEST)
+        sec = _busy_reading(win, monkeypatch, key)
+        for _look in range(device_page.BUSY_SAID_AFTER):
+            sec._busy_look()
+        _iterate(0.3)
+        labels = [w for w in descendants(sec.loading)
+                  if isinstance(w, Gtk.Label) and w.is_visible()]
+        title = next(w for w in labels if w.get_label() == sec.loading.get_title())
+        said = next(w for w in labels if w.get_label() == words.device_busy_text())
+        assert {"dim-label", "caption"} <= set(said.get_css_classes()), said.get_css_classes()
+
+        def size(label):
+            return label.get_pango_context().get_font_description().get_size()
+
+        assert size(said) < size(title)
+        raw, stride = _drawn(win)
+        ok, page = sec.loading.compute_bounds(win)
+        assert ok
+        ground = _lightness(raw, stride, int(page.get_x()) + 4, int(page.get_y()) + 4)
+        assert _ink(raw, stride, title, win, ground) > 1.2 * _ink(raw, stride, said, win, ground)
+        sec.show("content")
+    finally:
+        manager.set_color_scheme(before)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

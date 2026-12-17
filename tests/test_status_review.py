@@ -35,6 +35,7 @@ from conftest import DEVICE_XML
 from fakes import (
     REGION_COMPONENT,
     MapServer,
+    busy_words,
     descendants,
     drawn_node,
     gtk_complaints,
@@ -1111,11 +1112,10 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     wait(lambda: not win.busy and sec.stack.get_visible_child_name() == "content",
          "the page read at the opening")
     held.holding = True
-    seen = []
+    seen = []  # each page shown, and the words under the title at that moment
     sec.stack.connect("notify::visible-child-name",
-                      lambda stack, _p: seen.append(("shown", stack.get_visible_child_name())))
-    sec.loading.connect("notify::description",
-                        lambda page, _p: seen.append(("words", page.get_description() or "")))
+                      lambda stack, _p: seen.append((stack.get_visible_child_name(),
+                                                     busy_words(sec))))
     win.activate_action("win.refresh", None)  # F5: the device and its pages read anew
     wait(lambda: sec.stack.get_visible_child_name() == "loading" and held.given,
          "the page reading, a listing held")
@@ -1123,16 +1123,16 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     for _look in range(device_page.BUSY_SAID_AFTER + 1):  # the first one only takes the count
         now[0] += 1.0
         sec._busy_look()
-        words.append(sec.loading.get_description() or "")
+        words.append(busy_words(sec))
     released.set()
     wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy,
          "the page read again")
     if not known:
         assert words == [""] * (device_page.BUSY_SAID_AFTER + 1)
-        assert ("words", BUSY) not in seen
+        assert all(said == "" for _page, said in seen), seen
         return
     assert words == [""] * device_page.BUSY_SAID_AFTER + [BUSY]
-    assert seen[-2:] == [("words", ""), ("shown", "content")], seen  # never the page with them
+    assert seen[-1] == ("content", ""), seen  # never the page read with them
 
 
 # --- an offer whose file is on the device while the device does not list its component --------

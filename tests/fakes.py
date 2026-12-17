@@ -861,6 +861,28 @@ def widget_tree(w, opaque: tuple = ()) -> dict:
     return said
 
 
+def busy_words(section) -> str:
+    """The words a page of the device view says under its title while it reads a busy device,
+    as the user sees them (a label shown on its loading page); "" when it says none."""
+    from gi.repository import Gtk
+
+    from openexpress.gui.words import device_busy_text
+
+    said = device_busy_text()
+
+    def shown(widget) -> bool:
+        if isinstance(widget, Gtk.Label) and widget.get_label() == said and widget.is_visible():
+            return True
+        child = widget.get_first_child()
+        while child is not None:
+            if shown(child):
+                return True
+            child = child.get_next_sibling()
+        return False
+
+    return said if shown(section.loading) else ""
+
+
 def window_picture(win, path) -> None:
     """The window as it is drawn, its dialogs and toasts too, at twice its size: a PNG at
     `path` (its folder made); once it is drawn (drawn_node)."""
