@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.18.2\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 19:57+0100\n"
+"POT-Creation-Date: 2026-12-16 22:08+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3838,8 +3838,8 @@ msgstr ""
 msgid "Files to remove: {count}"
 msgstr ""
 
-#. TRANSLATORS: `openexpress music remove --apply` on a USB drive, after "Removed 2 files.":
-#. the folders of the files removed (an album, an artist) that were left empty
+#. TRANSLATORS: `openexpress music remove --apply`, after "Removed 2 files.": the folders of
+#. the files removed (an album, an artist) that were left empty, removed too
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Removed {count} empty folder."
