@@ -850,11 +850,11 @@ class Section:
             self.empty.set_icon_name(icon or APP_ID)
 
     def show(self, name: str) -> None:
+        if name != "loading":
+            self._busy_end()  # the words go before what the reading gave is shown
         self.stack.set_visible_child_name(name)
         if name == "loading":
             self._busy_begin()
-        else:
-            self._busy_end()
 
     def _busy_begin(self) -> None:
         """A reading begins: from now on the device is looked at every BUSY_LOOK_MS; found busy
