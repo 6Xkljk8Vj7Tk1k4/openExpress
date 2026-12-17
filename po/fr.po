@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: openexpress 0.10.4\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-15 19:57+0100\n"
-"PO-Revision-Date: 2026-12-14 21:08+0000\n"
+"PO-Revision-Date: 2026-12-16 21:37+0000\n"
 "Last-Translator: Tomasz Bojanowski "
 "<tbojanowski@users.noreply.hosted.weblate.org>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/openexpress/"
@@ -12793,6 +12793,8 @@ msgstr "Expérimental"
 #, python-brace-format
 msgid "when on, updated by each sync or on demand"
 msgstr ""
+"lorsqu’elles sont activées, mises à jour à chaque synchronisation ou à la "
+"demande"
 
 #. TRANSLATORS: in the subtitle of the row Satellite Data: when the last sync wrote them,
 #. e.g. "updated yesterday, 20:39"
@@ -12832,10 +12834,9 @@ msgstr "écrites par openExpress {when}"
 #. beside it, an icon in the same row, updates them now (in Polish plural, as "dane
 #. satelitarne")
 #: openexpress/gui/words.py
-#, fuzzy, python-brace-format
-#| msgid "the next sync updates it"
+#, python-brace-format
 msgid "the next sync or the button beside it updates it"
-msgstr "la prochaine synchronisation les met à jour"
+msgstr "la prochaine synchronisation ou le bouton à côté les met à jour"
 
 #. TRANSLATORS: in `openexpress status`, after "on": the satellite data is on, not written
 #. yet
