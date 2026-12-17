@@ -284,7 +284,7 @@ def instrumented(summary: Summary, answers: list, short_timeout: float | None):
         return call
 
     def noting_wait(start, timeout_s, what, name="operation", context=None, quiet=False,
-                    renewable=False):
+                    renewable=False, answered=None):
         waiting = threading.current_thread().name
 
         def begin(done, cancellable, *alive):
@@ -293,7 +293,7 @@ def instrumented(summary: Summary, answers: list, short_timeout: float | None):
                 done(finish)
             start(noted, cancellable, *alive)
         return saved["_wait"](begin, timeout_s, what, name, context=context, quiet=quiet,
-                              renewable=renewable)
+                              renewable=renewable, answered=answered)
 
     gio_storage._unmount = timed("_unmount", "unmount")
     gio_storage._remount = timed("_remount", "mount again")
