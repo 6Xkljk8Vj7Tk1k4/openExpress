@@ -687,6 +687,27 @@ def test_a_device_that_moves_but_never_answers_stops_responding_at_the_hard_limi
     assert any("the device kept moving" in line for line in said), said
 
 
+def test_two_pages_that_ask_two_milliseconds_apart_get_the_same_answer(monkeypatch):
+    """Two pages read at once, and each asks every second whether the device is busy, the second
+    2 ms after the first; another program's copy makes 800 requests a second, in bursts every
+    20 ms. Both get the same answer every time: the count is compared over a second, whoever
+    asks, never over the 2 ms between two pages. The time and the count are the test's."""
+    import types
+
+    now = [100.0]
+    monkeypatch.setattr(gio_storage, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(gio_storage, "usb_requests", lambda usb: 16 * int(now[0] / 0.02))
+    monkeypatch.setattr(gio_storage, "_steps_under_way", {(3, 14): {1: now[0]}})
+    first, second = [], []
+    for second_of_the_reading in range(6):
+        now[0] = 100.0 + second_of_the_reading
+        first.append(gio_storage.device_busy(FENIX))
+        now[0] += 0.002
+        second.append(gio_storage.device_busy(FENIX))
+    assert first == [False] + [True] * 5
+    assert second == first
+
+
 # --- the log ---------------------------------------------------------------------------------
 
 
