@@ -398,7 +398,9 @@ class _Attempt:
 # When each device last answered a step of a read of this process, whichever storage of it asked
 # (time.monotonic), by its place on USB.
 _last_answers: dict[tuple[int, int], float] = {}
-# The steps of reads under way, by the place on USB of their device: when each began.
+# The clock of the steps under way and of device_busy (time.monotonic; a test's own in tests).
+_clock = time.monotonic
+# The steps of reads under way, by the place on USB of their device: when each began (_clock).
 _steps_under_way: dict[tuple[int, int], dict[int, float]] = {}
 _steps_lock = threading.Lock()
 # Each device's point of reference for device_busy: (its count of requests, when, the verdict then
@@ -441,7 +443,7 @@ def device_busy(usb) -> bool:
         return False
     count = usb_requests(usb)
     with _steps_lock:
-        now = time.monotonic()
+        now = _clock()
         began = min(_steps_under_way.get(place, {}).values(), default=None)
         reference = _busy_reference.get(place)
         if count is None:
@@ -510,7 +512,7 @@ class GioStorage(Storage):
         place, me = usb_place(self.usb), object()
         if place is not None:
             with _steps_lock:
-                _steps_under_way.setdefault(place, {})[id(me)] = started
+                _steps_under_way.setdefault(place, {})[id(me)] = _clock()
         try:
             _wait(start, STALL_S, what, name, context=context, quiet=True,
                   answered=self._last_answer, moving=motion)
