@@ -51,7 +51,8 @@ Checked by the developer over MTP:
   sync then wrote to the watch).
 - Software updates downloaded. A component update (a map support file) installed from the window in
   the Flatpak: **Update ready** until the watch was unplugged, up to date once it was plugged in
-  again, and no longer offered. The system software 23.39 → 24.20 installed from the window. Voice
+  again, and no longer offered. The system software 23.39 → 24.20, later
+  24.20 → 24.25, installed from the window: the watch took each once unplugged. Voice
   prompts (154 MB) and a font, which the watch keeps in folders hidden from the file manager,
   installed over a direct USB connection (the voice prompts on the command line, the font in the
   window, and the font installed again in the window over the file there): the watch took each once

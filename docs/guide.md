@@ -264,7 +264,7 @@ connected device; no login is needed.
   listed as **Add-Ons** and not installed.
 
 Installing a system update was tested on an Edge 1050 (betas 33.12, 33.20 and 33.21) and a fēnix 8
-(24.20), and reported working on other devices ([Supported devices](devices.md)); component updates
+(24.20 and 24.25), and reported working on other devices ([Supported devices](devices.md)); component updates
 were tested on a Venu 2 and a fēnix 8 (a map support file, and voice prompts and a font in folders
 hidden from the file manager).
 
