@@ -401,8 +401,11 @@ _last_answers: dict[tuple[int, int], float] = {}
 # The steps of reads under way, by the place on USB of their device: when each began.
 _steps_under_way: dict[tuple[int, int], dict[int, float]] = {}
 _steps_lock = threading.Lock()
-# The count of each device's requests when device_busy last looked: (the count, when).
-_busy_looked: dict[tuple[int, int], tuple[int, float]] = {}
+# Each device's point of reference for device_busy: (its count of requests, when, the verdict then
+# given). Under _steps_lock: device_busy is asked from more than one thread.
+_busy_reference: dict[tuple[int, int], tuple[int, float, bool]] = {}
+# A verdict on the count stands this long; asked again sooner, the same verdict is given.
+BUSY_VERDICT_S = 1.0
 
 
 def usb_requests(usb) -> int | None:
@@ -428,26 +431,31 @@ class _Motion:
 
 def device_busy(usb) -> bool:
     """Whether a step of ours on the device at this place has waited WAITING_STEP_S or more while
-    its USB requests grew by MOVING_PER_S a second since the last time this was asked: the device
-    is busy, most likely with another program. Asked about once a second (by the window); the first
-    time, and after a pause of more than three seconds, it only takes the count."""
+    its USB requests grow by MOVING_PER_S a second: the device is busy, most likely with another
+    program. The count is compared with one point of reference for the device, whoever asks: a new
+    verdict once BUSY_VERDICT_S has passed since it (the point then moves to now), the last one when
+    asked sooner, so that pages asking a moment apart get the same answer. The first time, and after
+    more than three verdicts' time without a question, it only takes the count: no."""
     place = usb_place(usb)
     if place is None:
         return False
-    now = time.monotonic()
-    with _steps_lock:
-        began = min(_steps_under_way.get(place, {}).values(), default=None)
     count = usb_requests(usb)
-    before = _busy_looked.pop(place, None)
-    if count is None:
-        return False
-    _busy_looked[place] = count, now
-    if began is None or now - began < WAITING_STEP_S or before is None:
-        return False
-    then_count, then = before
-    if now - then > 3.0 or now <= then:
-        return False
-    return count - then_count >= MOVING_PER_S * (now - then)
+    with _steps_lock:
+        now = time.monotonic()
+        began = min(_steps_under_way.get(place, {}).values(), default=None)
+        reference = _busy_reference.get(place)
+        if count is None:
+            _busy_reference.pop(place, None)
+            return False
+        if reference is None or now - reference[1] > 3 * BUSY_VERDICT_S or now < reference[1]:
+            moving = False
+            _busy_reference[place] = count, now, moving
+        elif now - reference[1] >= BUSY_VERDICT_S:
+            moving = count - reference[0] >= MOVING_PER_S * (now - reference[1])
+            _busy_reference[place] = count, now, moving
+        else:
+            moving = reference[2]
+    return moving and began is not None and now - began >= WAITING_STEP_S
 
 
 class GioStorage(Storage):
