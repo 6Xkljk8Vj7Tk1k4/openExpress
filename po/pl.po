@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 11:09+0100\n"
+"POT-Creation-Date: 2026-12-17 20:35+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -11525,6 +11525,14 @@ msgstr[2] "{count} aktywności"
 #, python-brace-format
 msgid "{count} only in backups"
 msgstr "{count} tylko w kopiach zapasowych"
+
+#. TRANSLATORS: under "Reading Activities…" and the like, while a page reads the device and has
+#. to wait because the device is at work for something else (another program copies files to it,
+#. or a slow device); the reading goes on by itself
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "The device is busy, so this takes longer."
+msgstr "Urządzenie jest zajęte, dlatego trwa to dłużej."
 
 #. TRANSLATORS: a banner of the window; {names}: the names of the devices, e.g.
 #. "fēnix 8" or "fēnix 8, Edge 1050"

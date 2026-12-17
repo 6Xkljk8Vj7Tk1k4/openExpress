@@ -12,6 +12,7 @@ import logging
 import sys
 import threading
 import types
+import weakref
 from datetime import datetime
 
 import gi
@@ -38,6 +39,7 @@ from openexpress import (  # noqa: E402
 )
 from openexpress.applog import error_text  # noqa: E402
 from openexpress.connect import ApiError, NotAccountDevice, OwnershipError  # noqa: E402
+from openexpress.device import gio_storage  # noqa: E402
 from openexpress.device.gio_storage import DeviceSummary, FoundDevice  # noqa: E402
 from openexpress.device.storage import DeviceError, DeviceNotResponding  # noqa: E402
 from openexpress.gui import account_readings, activity_page, pictures, start  # noqa: E402
@@ -86,6 +88,7 @@ from openexpress.gui.window_tasks import (  # noqa: E402
 from openexpress.gui.words import (  # noqa: E402
     answer_age_text,
     checked_text,
+    device_busy_text,
     last_sync_subtitle,
     never_synced_tooltip,
     primary_device_text,
@@ -765,6 +768,25 @@ def show_not_for_mass_storage(sec) -> None:
           "music are not supported in this mode"))
 
 
+# While a page reads the device: how often the device is looked at (gio_storage.device_busy), and
+# after how many looks that found it busy the words of device_busy_text go under the title (5 s).
+BUSY_LOOK_MS = 1000
+BUSY_SAID_AFTER = 5
+
+
+def device_busy(win) -> bool:
+    """Whether the device open in `win` is busy now (gio_storage.device_busy); no: no device."""
+    storage = getattr(getattr(win, "session", None), "storage", None)
+    return gio_storage.device_busy(getattr(storage, "usb", None))
+
+
+def _reading_shown(section, stack) -> None:
+    """The page of `section` shown while it reads: the device is looked at again."""
+    if (section is not None and stack.get_visible_child_name() == "loading"
+            and not section._busy_timer):
+        section._busy_begin()
+
+
 class Section:
     """One page of the window: shows a placeholder, a spinner, an error, a piece of
     information (what the device has not got) or the content, under a banner of its own when
@@ -786,6 +808,9 @@ class Section:
                           "It will be detected automatically."))
         self._empty_notice = None
         self.loading = Adw.StatusPage(title=loading_text)
+        # While it reads: the timer of _busy_look and how many of its looks found the device busy.
+        self._busy_timer = 0
+        self._busy_looks = 0
         if hasattr(Adw, "SpinnerPaintable"):
             self.loading.set_paintable(Adw.SpinnerPaintable.new(self.loading))
         self.error = Adw.StatusPage(icon_name="dialog-warning-symbolic")
@@ -803,6 +828,10 @@ class Section:
             self.stack.add_named(widget, name)
         # Until the first detection finishes we don't know yet whether a watch is connected.
         self.stack.set_visible_child_name("loading")
+        # A reading shown again (its page chosen while it reads) is looked at again. The handler
+        # keeps no widget of the page: the section by a weak reference, the stack from the signal.
+        section = weakref.ref(self)
+        self.stack.connect("map", lambda stack: _reading_shown(section(), stack))
         self.groups: list[Adw.PreferencesGroup] = []
 
     def set_empty(self, title: str, description: str, busy: bool,
@@ -822,6 +851,39 @@ class Section:
 
     def show(self, name: str) -> None:
         self.stack.set_visible_child_name(name)
+        if name == "loading":
+            self._busy_begin()
+        else:
+            self._busy_end()
+
+    def _busy_begin(self) -> None:
+        """A reading begins: from now on the device is looked at every BUSY_LOOK_MS; found busy
+        BUSY_SAID_AFTER times, the words of device_busy_text go under the title of the reading,
+        until it ends (show of anything else). One place for every page that reads the device."""
+        self._busy_end()
+        self._busy_looks = 0
+        self._busy_timer = GLib.timeout_add(BUSY_LOOK_MS, self._busy_look)
+
+    def _busy_look(self) -> bool:
+        win = self.stack.get_root()
+        if (win is None or not self.stack.get_mapped()
+                or self.stack.get_visible_child_name() != "loading"):
+            self._busy_timer = 0  # looked at again once shown (_reading_shown)
+            return False
+        if device_busy(win):
+            self._busy_looks += 1
+            if self._busy_looks >= BUSY_SAID_AFTER and not self.loading.get_description():
+                # The description is markup: words with "<" or "&" would leave it empty.
+                self.loading.set_description(GLib.markup_escape_text(device_busy_text()))
+                log.info("%s: the device is busy, said under the title of the reading", self.key)
+        return True
+
+    def _busy_end(self) -> None:
+        if self._busy_timer:
+            GLib.source_remove(self._busy_timer)
+            self._busy_timer = 0
+        if self.loading.get_description():
+            self.loading.set_description(None)
 
     def show_info(self, text: str, child: Gtk.Widget | None = None) -> None:
         """A page whose device has none of what it shows, or that needs a step first (signing
