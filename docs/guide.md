@@ -270,12 +270,17 @@ hidden from the file manager).
 
 <p align="center">
   <img src="screenshots/update-confirm.png" width="700"
-       alt="The confirmation dialog before the System Software Bundle 23.39 → 24.20 of a fēnix 8: both versions, the size, where the file goes on the device, the license link and a warning">
+       alt="The confirmation dialog before the System Software Bundle 24.20 → 24.25 of a fēnix 8: both versions, the size, where the file goes on the device, the license link and a warning">
+</p>
+
+<p align="center">
+  <img src="screenshots/update-installing.png" width="700"
+       alt="The Updates page of a fēnix 8 while the System Software Bundle is copied to it: a progress bar, 41.4 MB of 61.8 MB, and Do not unplug the device">
 </p>
 
 <p align="center">
   <img src="screenshots/update-ready.png" width="700"
-       alt="The Updates page of a fēnix 8 after a font component was copied: Update Ready, Unplug the device to install it, 0.01 → 2.00, TTF Binary Data, Garmin Misc, with Check Again">
+       alt="The Updates page of a fēnix 8 after the system software was copied: Update Ready, Unplug the device to install it, 24.20 → 24.25, with Check Again, and Reinstall Components under Advanced">
 </p>
 
 ## Maps
