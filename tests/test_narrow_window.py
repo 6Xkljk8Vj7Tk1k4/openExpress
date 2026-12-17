@@ -3899,30 +3899,58 @@ def test_updates_written_through_its_own_session_are_as_any_other_and_told(narro
     win.set_busy(False)
 
 
+def _busy_reading(win, monkeypatch, key):
+    """The page `key` of the device view reading a device another program keeps busy: its own
+    timer never looks (the test looks, _busy_look, as the timer would); the device always busy."""
+    from openexpress.gui import device_page
+
+    monkeypatch.setattr(device_page, "device_busy", lambda win: True)
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 10**8)
+    page = _fill(win, key)
+    win.navigation.set_animate_transitions(False)
+    win.navigation.push(win.device_view)
+    win.select_section(page)
+    sec = win.sections[page]
+    sec.show("loading")
+    return sec
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_words_of_a_busy_device_under_a_reading_fit_the_narrowest_window(narrow_window,
                                                                               monkeypatch, language):
-    """While a page reads a device another program keeps busy, the words under its title say so,
-    whole, in the narrowest window; they go with the reading."""
+    """While a page reads a device another program keeps busy, the words under its title say so
+    after five looks that found it busy, not before, whole, in the narrowest window."""
     from openexpress.gui import device_page, words
 
-    monkeypatch.setattr(device_page, "device_busy", lambda win: True, raising=False)
-    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 50, raising=False)
-    monkeypatch.setattr(device_page, "BUSY_SAID_AFTER_S", 0.1, raising=False)
     win = narrow_window(language, width=NARROWEST)
-    key = _fill(win, "activities")
-    win.navigation.set_animate_transitions(False)
-    win.navigation.push(win.device_view)
-    win.select_section(key)
-    sec = win.sections[key]
-    sec.show("loading")
-    assert turn_until(lambda: bool(sec.loading.get_description())), "no words under the title"
+    sec = _busy_reading(win, monkeypatch, "activities")
+    for _look in range(device_page.BUSY_SAID_AFTER - 1):
+        sec._busy_look()
+    assert not sec.loading.get_description()
+    sec._busy_look()
     assert sec.loading.get_description() == words.device_busy_text()
     _iterate(0.2)
     _assert_fits(win.get_content(), win)
     assert 0 < win.get_width() <= NARROWEST
     sec.show("content")
-    assert not sec.loading.get_description()
+
+
+def test_the_words_go_before_the_page_read_is_shown(narrow_window, monkeypatch):
+    """The reading ends: the words under its title go first, then what it read is shown; never
+    the page read with the words still there."""
+    from openexpress.gui import device_page
+
+    win = narrow_window("en", width=NARROWEST)
+    sec = _busy_reading(win, monkeypatch, "activities")
+    for _look in range(device_page.BUSY_SAID_AFTER):
+        sec._busy_look()
+    seen = []
+    sec.stack.connect("notify::visible-child-name",
+                      lambda stack, _p: seen.append(("shown", stack.get_visible_child_name())))
+    sec.loading.connect("notify::description",
+                        lambda page, _p: seen.append(("words", page.get_description() or "")))
+    sec.show("content")
+    assert seen == [("words", ""), ("shown", "content")]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
