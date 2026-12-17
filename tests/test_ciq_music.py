@@ -1469,6 +1469,83 @@ def test_cli_tells_each_app_before_the_usb_connection(hidden_apps, apps_cli, mon
     assert errors[-1] == "Error: USB connection: " + REMOUNT[1]
 
 
+# What the user reads while another program really works on the device.
+BUSY_TEXT = ("The device is busy with another operation, such as a copy in the file manager or "
+             "another task of openExpress. Try again when it ends.")
+
+
+def test_cli_installs_an_app_although_gvfs_calls_an_idle_device_busy(hidden_apps, apps_cli,
+                                                                     monkeypatch, capsys):
+    """gvfs refuses to unmount the watch as busy for good (a job of it that nothing ends), and
+    nobody works on the watch: the app is written through the session all the same."""
+    from gio_fake import mounted_by_gvfs
+
+    from openexpress import cli
+    from openexpress.cli import main
+
+    st, dev, fake = hidden_apps
+    monkeypatch.setattr(cli, "open_device", lambda args: (st, dev))
+    gvfs = mounted_by_gvfs(monkeypatch, st, fake, left_job=True)
+    assert main(["--path", str(st.root), "apps", "install", "Face It", "--apply"]) == 0
+    assert "Wrote Face It to the device" in capsys.readouterr().out
+    assert len(fake.names("GARMIN/Apps/Media", hidden=False)) == 1 and fake_in_bin(fake)
+    assert gvfs.forced == 1 and gvfs.events == ["unmounted", "mounted"]
+
+
+@pytest.mark.parametrize("at_work", ["files copied", "a file open"])
+def test_cli_leaves_the_watch_to_a_program_that_works_on_it(hidden_apps, apps_cli, monkeypatch,
+                                                            capsys, at_work):
+    from gio_fake import mounted_by_gvfs, no_answer
+
+    from openexpress import cli
+    from openexpress.cli import main
+
+    st, dev, fake = hidden_apps
+    monkeypatch.setattr(cli, "open_device", lambda args: (st, dev))
+    gvfs = mounted_by_gvfs(monkeypatch, st, fake, left_job=True,
+                           **({"answers": no_answer()} if at_work == "files copied"
+                              else {"readers": [4242]}))
+    assert main(["--path", str(st.root), "apps", "install", "Face It", "--apply"]) == 1
+    assert f"Error: Face It: {BUSY_TEXT}" in capsys.readouterr().out
+    assert gvfs.forced == 0 and gvfs.mounted and gvfs.events == []
+    assert fake.names("GARMIN/Apps/Media", hidden=False) == [] and fake_in_bin(fake) is None
+
+
+@pytest.mark.parametrize("at_work", [False, True], ids=["idle", "files copied"])
+def test_window_installs_an_app_on_an_idle_watch_gvfs_calls_busy(hidden_apps, monkeypatch,
+                                                                 at_work):
+    """Install on the page Apps, its task in a thread as in the window."""
+    from gio_fake import mounted_by_gvfs, no_answer
+
+    from openexpress import service
+    from openexpress.gui.app import MainWindow
+
+    st, dev, fake = hidden_apps
+    gvfs = mounted_by_gvfs(monkeypatch, st, fake, left_job=True,
+                           answers=no_answer() if at_work else None)
+    monkeypatch.setattr(service, "require_account_device", lambda client, unit_id, fresh=False, **_kw: [])
+    monkeypatch.setattr(ciq, "StoreApi", FakeStore)
+    FakeStore.queued = []
+    client = CountingClient()
+    client.device_messages = lambda unit_id: [FACE_MESSAGE]
+    errors, toasts = [], []
+    win = stand_in(
+        session=device_session(device=dev, storage=st, client=client),
+        _updated_apps=set(), toast=toasts.append, progress=lambda text: None,
+        error=lambda title, text: errors.append((title, text)),
+        load_section=lambda key, force=False: None,
+        run_task=RunNow(thread=True))
+    win._install_apps = lambda apps, allowed=(): MainWindow._install_apps(win, apps, allowed)
+    MainWindow.install_apps(win, [store_app(FACE, "Face It")])
+    written = fake.names("GARMIN/Apps/Media", hidden=False)
+    if at_work:
+        assert errors == [("Apps Not Installed", f"Face It: {BUSY_TEXT}")] and toasts == []
+        assert written == [] and gvfs.forced == 0 and gvfs.mounted
+    else:
+        assert errors == [] and len(toasts) == 1 and "Face It" in toasts[0]
+        assert len(written) == 1 and fake_in_bin(fake) and gvfs.forced == 1
+
+
 @pytest.mark.parametrize("broken", [True, False])
 def test_window_tells_each_app_before_the_usb_connection(hidden_apps, monkeypatch, broken):
     """The window's error says what was written, then each app that was not, then the USB
@@ -2120,6 +2197,29 @@ def test_cli_removes_a_hidden_app(hidden_spot, apps_cli, monkeypatch, capsys):
         "The device finishes the removal after it is unplugged.",
     ]
     assert fake.names("GARMIN/Apps/Media") == ["DADE7E4.PRG"] and FakeStore.forgotten == []
+
+
+@pytest.mark.parametrize("at_work", [False, True], ids=["idle", "files copied"])
+def test_cli_removes_a_hidden_app_from_an_idle_watch_gvfs_calls_busy(hidden_spot, apps_cli,
+                                                                     monkeypatch, capsys, at_work):
+    from gio_fake import mounted_by_gvfs, no_answer
+
+    from openexpress import cli
+    from openexpress.cli import main
+
+    st, dev, fake = hidden_spot[:3]
+    monkeypatch.setattr(cli, "open_device", lambda args: (st, dev))
+    before = fake.names("GARMIN/Apps/Media", hidden=True)
+    gvfs = mounted_by_gvfs(monkeypatch, st, fake, left_job=True,
+                           answers=no_answer() if at_work else None)
+    code = main(["--path", str(st.root), "apps", "remove", "Face It", "--apply"])
+    said = capsys.readouterr()
+    after = fake.names("GARMIN/Apps/Media", hidden=True)
+    if at_work:
+        assert code == 1 and BUSY_TEXT in said.err + said.out
+        assert after == before and gvfs.forced == 0 and gvfs.mounted
+    else:
+        assert code == 0 and len(after) == len(before) - 1 and gvfs.forced == 1
 
 
 def test_cli_removes_a_hidden_app_and_forgets_it(hidden_spot, apps_cli, monkeypatch, capsys):

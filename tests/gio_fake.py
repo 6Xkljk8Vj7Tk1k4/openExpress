@@ -2,6 +2,7 @@
 cancelled), in the main context that was the default of the thread when the operation began.
 Imported by the tests as `from gio_fake import …`."""
 
+import contextlib
 import posixpath
 import threading
 import time
@@ -170,13 +171,20 @@ class GvfsDevice:
     device). Real gvfs refuses while an operation is under way (a read or a write), not for a
     file only held open. In these tests a file is open only while it is read, so both answer the
     same; that a copy is not refused lets a test show what the session's own wait adds. Leaves
-    `events` and `unmounts_asked`."""
+    `events` and `unmounts_asked`.
+
+    `left_job`: every unmount is refused as busy unless forced, as gvfs does while a job of it is
+    not ended: one under way, or one it left behind that nothing ends. Asked with a
+    Gio.MountOperation (GioOf makes one up), it tells in its question the processes with a file of
+    the device open (`readers`), unless `tells` is false. Leaves `forced`, the unmounts forced."""
 
     usb = None  # its place on USB not known
 
     def __init__(self, uri, unmount_takes_s=0.2, cancel_stops=False, comes_back=True,
-                 busy_refusals=0):
+                 busy_refusals=0, left_job=False, readers=(), tells=True):
         self.uri, self.unmount_takes_s = uri, unmount_takes_s
+        self.left_job, self.readers, self.tells = left_job, list(readers), tells
+        self.forced = 0
         self.cancel_stops, self.comes_back = cancel_stops, comes_back
         self.busy_refusals, self.open_files, self.unmounts_asked = busy_refusals, 0, 0
         self.mounted = self.shown = self.files_seen = True
@@ -219,13 +227,20 @@ class _GvfsMount:
 
     def unmount_with_operation(self, flags, operation, cancellable, callback):
         device, context = self.device, GLib.MainContext.ref_thread_default()
+        forced = bool(flags & Gio.MountUnmountFlags.FORCE)
         with device._lock:
             device.unmounts_asked += 1
-            busy = device.open_files > 0 or device.busy_refusals > 0
-            if busy and not device.open_files:
+            device.forced += forced
+            busy = not forced and (device.open_files > 0 or device.busy_refusals > 0
+                                   or device.left_job)
+            if busy and not device.open_files and device.busy_refusals:
                 device.busy_refusals -= 1
         if busy:
-            answer_as_gio(lambda: callback(self, "busy"), context=context)
+            word = "busy"
+            if operation is not None and device.tells:
+                operation.asked(device.readers)
+                word = "aborted"  # Cancel was the answer to its question
+            answer_as_gio(lambda: callback(self, word), context=context)
             return
         said = {"answered": False, "cancelled": False}
         lock = threading.Lock()
@@ -274,8 +289,31 @@ class _GvfsLocation:
         return True
 
 
+class AskedByGvfs:
+    """Gio.MountOperation as gvfs asks it: the question whether to unmount a busy device all the
+    same, with the processes that have a file of it open. (PyGObject cannot emit that signal of a
+    real one: it ends the process.)"""
+
+    def __init__(self):
+        self.handlers, self.said = {}, None
+
+    def connect(self, name, handler):
+        self.handlers[name] = handler
+
+    def asked(self, processes):
+        self.handlers["show-processes"](self, "Volume is busy", list(processes),
+                                        ["Unmount Anyway", "Cancel"])
+        assert self.said == Gio.MountOperationResult.ABORTED, "never unmounted by this question"
+
+    def reply(self, result):
+        self.said = result
+
+
 class GioOf:
-    """gio_storage's Gio with the file of the device and its volume monitor made up."""
+    """gio_storage's Gio with the file of the device, its volume monitor and the question of gvfs
+    made up."""
+
+    MountOperation = AskedByGvfs
 
     def __init__(self, gio, device):
         self._gio, self._device = gio, device
@@ -551,6 +589,47 @@ class _MtpListing:
 
 
 # --- a worker thread, as the window's tasks ---------------------------------------------------
+
+
+def mounted_by_gvfs(monkeypatch, storage, fake, answers=None, **device) -> GvfsDevice:
+    """Makes `storage` (a folder that stands for a device) one that gvfs has mounted and a USB
+    session of openExpress's own can take: the unmount and the mount are gio_storage's own, on a
+    GvfsDevice (`device`: its words), the session is with `fake` (ptp_fake.FakeDevice).
+    `answers`: how the small questions to the device through gvfs are answered, a plan of MtpFiles
+    ("query"); as a rule at once. The pauses between the tries are short, and an answer at once is
+    in time on a slow computer too."""
+    import types
+
+    from fakes import ptp_opened
+
+    from openexpress.device import gio_storage
+
+    uri = getattr(storage, "device_uri", None) or "mtp://Made_Up_Device/"
+    gvfs = GvfsDevice(uri, unmount_takes_s=0.01, **device)
+    files = MtpFiles({"GARMIN/GarminDevice.xml": b"<Device/>"}, plan=answers, device=gvfs)
+    for name, value in (("UNMOUNT_PAUSES_S", (0.01,) * 4), ("UNMOUNT_BUSY_PAUSE_S", 0.01),
+                        ("ANSWER_WITHIN_S", 5.0 if answers is None else 0.05),
+                        ("REMOUNT_READY_S", 5)):
+        monkeypatch.setattr(gio_storage, name, value, raising=False)
+    monkeypatch.setattr(gio_storage, "Gio", GioOf(gio_storage.Gio, gvfs))
+    storage.device_uri = uri
+    if getattr(storage, "usb", None) is None:
+        storage.usb = types.SimpleNamespace(bus=3, address=14, usb_id="091e:0000")
+    storage.device_xml, storage._f = "GARMIN/GarminDevice.xml", files.file
+
+    @contextlib.contextmanager
+    def session():
+        with gio_storage._unmounted(storage, "PTP", "session closed, device mounted again",
+                                    "the session"), ptp_opened(fake) as own:
+            yield own
+
+    storage.exclusive_ptp = session
+    return gvfs
+
+
+def no_answer() -> dict:
+    """The `answers` of mounted_by_gvfs while a file is copied: none to the first question."""
+    return {("query", 1): GioOp("on cancel")}
 
 
 def in_a_worker(fn, name="worker"):

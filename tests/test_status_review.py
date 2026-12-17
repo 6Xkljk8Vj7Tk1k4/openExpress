@@ -1560,6 +1560,71 @@ def test_an_unplug_while_the_hidden_folder_is_read_leaves_no_result_and_no_spinn
         assert r.asked == [] and said == [], (r.asked, said)
 
 
+NEW_PROMPTS = b"made-up voice prompts, the version offered " * 300
+
+
+@pytest.mark.parametrize("at_work", [False, True], ids=["idle", "files-copied"])
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_an_update_into_a_hidden_folder_is_installed_though_gvfs_calls_the_watch_busy(
+        review, monkeypatch, language, at_work):
+    """gvfs refuses to unmount the watch as busy for good (a job of it that nothing ends).
+    Install clicked on the page Updates and accepted: with nobody at work on the watch the voice
+    prompts are written to their hidden folder; while files are copied to it, nothing is, the
+    watch stays mounted and the message says to try again when that ends."""
+    from gi.repository import Adw, Gtk
+    from gio_fake import mounted_by_gvfs, no_answer
+    from ptp_fake import FakeDevice
+
+    from openexpress import download
+    from openexpress.i18n import _
+
+    def fetch(urls, dest, size, md5, session=None, progress=None):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(NEW_PROMPTS)
+        return dest
+
+    monkeypatch.setattr(download, "fetch", fetch)
+    with gtk_complaints(("Adwaita", "Gtk", "GLib", "GLib-GObject")) as said:
+        r = review(language, WIDE)
+        s, sec, _shown = _opened_with(r, monkeypatch, {"updates": [offered_update(
+            "006-D0001-00", PROMPTS_NAME, "Garmin\\Prompts", "prompt_bundle.hvm", NEW_PROMPTS)]})
+        _settled(r, s, sec)
+        fake = FakeDevice()
+        fake.add("Garmin/GarminDevice.xml", b"<Device/>")
+        fake.add("Garmin/Prompts", hidden=True)
+        fake.add("Garmin/Prompts/prompt_bundle.hvm", PROMPTS, hidden=True)
+        gvfs = mounted_by_gvfs(monkeypatch, s.storage, fake, left_job=True,
+                               answers=no_answer() if at_work else None)
+        (row,) = [w for w in descendants(sec.stack) if isinstance(w, Adw.ActionRow)
+                  and w.get_title() == PROMPTS_NAME]
+        (button,) = [w for w in descendants(row) if isinstance(w, Gtk.Button)
+                     and w.get_label() == _("Install")]
+        assert turn_until(lambda: not r.win.busy and button.get_sensitive(), 30), "no Install"
+        button.emit("clicked")
+        question = r.asked[-1]
+        assert turn_until(lambda: question.get_mapped() and question.get_response_enabled("ok"),
+                          30), "the answer not available"
+        _click_answer(question, "ok")
+        wait(lambda: not r.win.busy and r.win.get_visible_dialog() not in (None, question),
+             "what became of it")
+        told = r.win.get_visible_dialog()
+        prompts = fake.objects[fake.handle("Garmin/Prompts/prompt_bundle.hvm")].data
+        if at_work:
+            assert told.get_heading() == _("Update Not Installed")
+            assert told.get_body() == {
+                "en": ("The device is busy with another operation, such as a copy in the file "
+                       "manager or another task of openExpress. Try again when it ends."),
+                "pl": ("Urządzenie jest zajęte inną operacją, np. kopiowaniem w\u00a0menedżerze "
+                       "plików albo innym zadaniem openExpressu. Spróbuj ponownie, gdy się "
+                       "skończy.")}[language]
+            assert prompts == PROMPTS and gvfs.forced == 0 and gvfs.events == []
+        else:
+            assert told.get_heading() == _("Done"), told.get_body()
+            assert prompts == NEW_PROMPTS and gvfs.forced > 0 and gvfs.mounted
+        told.force_close()
+    assert list(said) == []
+
+
 # --- words of a device with "&", "<" and ">" ------------------------------------------------------
 
 MARKUP_NAME = "Made-up <Pendrive> & Co"
@@ -2929,6 +2994,38 @@ def test_the_server_s_wait_is_said_by_the_button_and_the_row(review, monkeypatch
     assert text.startswith("Satellite data not updated: Garmin's server asks to wait until ")
     assert r.win.satellite_row.get_subtitle().endswith(text.partition(": ")[2])
     assert _kept(fake) == before
+
+
+@pytest.mark.parametrize("at_work", [False, True], ids=["idle", "files-copied"])
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_row_says_the_hidden_files_are_out_of_reach_when_the_watch_is_busy(
+        review, monkeypatch, language, at_work):
+    """gvfs refuses to unmount the watch as busy. While files are copied to it nothing was tried
+    to be written, so the row does not say that writing failed; with nobody at work on it the
+    data are updated."""
+    from gio_fake import mounted_by_gvfs, no_answer
+
+    from openexpress import satellite
+
+    r = review(language, WIDE)
+    said = _toasts(monkeypatch)
+    served = seven_days(time.time() - HOUR, 5)
+    rx_server(monkeypatch, {satellite.RX_FILES[0].url: [rx_answer(served)]})
+    fake, plug_in = _watch_with_satellite_data(r, 50)
+    s = plug_in()
+    before = _kept(fake)
+    gvfs = mounted_by_gvfs(monkeypatch, s.storage, fake, left_job=True,
+                           answers=no_answer() if at_work else None)
+    r.win.satellite_row.set_active(True)
+    _click_update(r)
+    if at_work:
+        why = {"en": "not updated: the device's hidden files cannot be reached here",
+               "pl": "nie zaktualizowano: ukryte pliki urządzenia są tu niedostępne"}[language]
+        assert r.win.satellite_row.get_subtitle().replace("\u00a0", " ").endswith(why)
+        assert why.partition(": ")[2] in said[-1].replace("\u00a0", " ")
+        assert _kept(fake) == before and gvfs.forced == 0 and gvfs.mounted
+    else:
+        assert _kept(fake) == served and gvfs.forced == 1
 
 
 def test_while_a_sync_runs_elsewhere_the_button_says_so(review, monkeypatch):
