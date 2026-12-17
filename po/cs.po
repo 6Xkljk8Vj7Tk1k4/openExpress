@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 19:57+0100\n"
+"POT-Creation-Date: 2026-12-16 22:08+0100\n"
 "PO-Revision-Date: 2026-12-15 18:31+0000\n"
 "Last-Translator: prajzner <prajzner@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/openexpress/"
@@ -4269,8 +4269,8 @@ msgstr "Playlist neobsahuje žádné skladby, které lze přidat."
 msgid "Files to remove: {count}"
 msgstr "Soubory k odstranění: {count}"
 
-#. TRANSLATORS: `openexpress music remove --apply` on a USB drive, after "Removed 2 files.":
-#. the folders of the files removed (an album, an artist) that were left empty
+#. TRANSLATORS: `openexpress music remove --apply`, after "Removed 2 files.": the folders of
+#. the files removed (an album, an artist) that were left empty, removed too
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Removed {count} empty folder."
