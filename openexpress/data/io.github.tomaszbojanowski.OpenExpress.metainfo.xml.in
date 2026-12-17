@@ -106,6 +106,19 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.18.3" date="2026-12-17">
+      <description translate="no">
+        <p>A maintenance release with three fixes.</p>
+        <ul>
+          <li><em>Connect IQ apps and updates.</em> Some watches, such as the Venu 2, were often said to be busy
+          although nothing was using them, so apps and some updates could not be installed. openExpress now notices
+          this and goes on. While another program copies files to the watch, it still leaves the watch alone.</li>
+          <li><em>Music.</em> Removing music now also removes the album and artist folders it leaves empty.</li>
+          <li><em>Satellite data.</em> The row Satellite Data now says that its button updates the data too, not only
+          a sync, and no longer says that writing failed when the watch was only busy.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.18.2" date="2026-12-15">
       <description translate="no">
         <p>A maintenance release with one fix.</p>
