@@ -227,7 +227,7 @@ class _GvfsMount:
 
     def unmount_with_operation(self, flags, operation, cancellable, callback):
         device, context = self.device, GLib.MainContext.ref_thread_default()
-        forced = bool(flags & Gio.MountUnmountFlags.FORCE)
+        forced = flags is not None and bool(flags & Gio.MountUnmountFlags.FORCE)
         with device._lock:
             device.unmounts_asked += 1
             device.forced += forced
@@ -595,8 +595,8 @@ def mounted_by_gvfs(monkeypatch, storage, fake, answers=None, **device) -> GvfsD
     """Makes `storage` (a folder that stands for a device) one that gvfs has mounted and a USB
     session of openExpress's own can take: the unmount and the mount are gio_storage's own, on a
     GvfsDevice (`device`: its words), the session is with `fake` (ptp_fake.FakeDevice).
-    `answers`: how the small questions to the device through gvfs are answered, a plan of MtpFiles
-    ("query"); as a rule at once. The pauses between the tries are short, and an answer at once is
+    `answers`: how the small questions to the device through gvfs are answered (a plan of MtpFiles,
+    FilesCopied); None: at once. The pauses between the tries are short, and an answer at once is
     in time on a slow computer too."""
     import types
 
@@ -606,7 +606,8 @@ def mounted_by_gvfs(monkeypatch, storage, fake, answers=None, **device) -> GvfsD
 
     uri = getattr(storage, "device_uri", None) or "mtp://Made_Up_Device/"
     gvfs = GvfsDevice(uri, unmount_takes_s=0.01, **device)
-    files = MtpFiles({"GARMIN/GarminDevice.xml": b"<Device/>"}, plan=answers, device=gvfs)
+    files = MtpFiles({"GARMIN/GarminDevice.xml": b"<Device/>"}, device=gvfs)
+    files.plan = answers or {}
     for name, value in (("UNMOUNT_PAUSES_S", (0.01,) * 4), ("UNMOUNT_BUSY_PAUSE_S", 0.01),
                         ("ANSWER_WITHIN_S", 5.0 if answers is None else 0.05),
                         ("REMOUNT_READY_S", 5)):
@@ -627,9 +628,12 @@ def mounted_by_gvfs(monkeypatch, storage, fake, answers=None, **device) -> GvfsD
     return gvfs
 
 
-def no_answer() -> dict:
-    """The `answers` of mounted_by_gvfs while a file is copied: none to the first question."""
-    return {("query", 1): GioOp("on cancel")}
+class FilesCopied:
+    """A plan of MtpFiles while a large file is copied to the device: gvfs does one thing at a time
+    on an MTP device, so no small question is answered (only its cancel)."""
+
+    def get(self, key):
+        return GioOp("on cancel") if key[0] == "query" else None
 
 
 def in_a_worker(fn, name="worker"):

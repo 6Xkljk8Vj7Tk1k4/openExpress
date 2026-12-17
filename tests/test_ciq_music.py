@@ -1495,7 +1495,7 @@ def test_cli_installs_an_app_although_gvfs_calls_an_idle_device_busy(hidden_apps
 @pytest.mark.parametrize("at_work", ["files copied", "a file open"])
 def test_cli_leaves_the_watch_to_a_program_that_works_on_it(hidden_apps, apps_cli, monkeypatch,
                                                             capsys, at_work):
-    from gio_fake import mounted_by_gvfs, no_answer
+    from gio_fake import FilesCopied, mounted_by_gvfs
 
     from openexpress import cli
     from openexpress.cli import main
@@ -1503,7 +1503,7 @@ def test_cli_leaves_the_watch_to_a_program_that_works_on_it(hidden_apps, apps_cl
     st, dev, fake = hidden_apps
     monkeypatch.setattr(cli, "open_device", lambda args: (st, dev))
     gvfs = mounted_by_gvfs(monkeypatch, st, fake, left_job=True,
-                           **({"answers": no_answer()} if at_work == "files copied"
+                           **({"answers": FilesCopied()} if at_work == "files copied"
                               else {"readers": [4242]}))
     assert main(["--path", str(st.root), "apps", "install", "Face It", "--apply"]) == 1
     assert f"Error: Face It: {BUSY_TEXT}" in capsys.readouterr().out
@@ -1515,14 +1515,14 @@ def test_cli_leaves_the_watch_to_a_program_that_works_on_it(hidden_apps, apps_cl
 def test_window_installs_an_app_on_an_idle_watch_gvfs_calls_busy(hidden_apps, monkeypatch,
                                                                  at_work):
     """Install on the page Apps, its task in a thread as in the window."""
-    from gio_fake import mounted_by_gvfs, no_answer
+    from gio_fake import FilesCopied, mounted_by_gvfs
 
     from openexpress import service
     from openexpress.gui.app import MainWindow
 
     st, dev, fake = hidden_apps
     gvfs = mounted_by_gvfs(monkeypatch, st, fake, left_job=True,
-                           answers=no_answer() if at_work else None)
+                           answers=FilesCopied() if at_work else None)
     monkeypatch.setattr(service, "require_account_device", lambda client, unit_id, fresh=False, **_kw: [])
     monkeypatch.setattr(ciq, "StoreApi", FakeStore)
     FakeStore.queued = []
@@ -2202,7 +2202,7 @@ def test_cli_removes_a_hidden_app(hidden_spot, apps_cli, monkeypatch, capsys):
 @pytest.mark.parametrize("at_work", [False, True], ids=["idle", "files copied"])
 def test_cli_removes_a_hidden_app_from_an_idle_watch_gvfs_calls_busy(hidden_spot, apps_cli,
                                                                      monkeypatch, capsys, at_work):
-    from gio_fake import mounted_by_gvfs, no_answer
+    from gio_fake import FilesCopied, mounted_by_gvfs
 
     from openexpress import cli
     from openexpress.cli import main
@@ -2211,7 +2211,7 @@ def test_cli_removes_a_hidden_app_from_an_idle_watch_gvfs_calls_busy(hidden_spot
     monkeypatch.setattr(cli, "open_device", lambda args: (st, dev))
     before = fake.names("GARMIN/Apps/Media", hidden=True)
     gvfs = mounted_by_gvfs(monkeypatch, st, fake, left_job=True,
-                           answers=no_answer() if at_work else None)
+                           answers=FilesCopied() if at_work else None)
     code = main(["--path", str(st.root), "apps", "remove", "Face It", "--apply"])
     said = capsys.readouterr()
     after = fake.names("GARMIN/Apps/Media", hidden=True)

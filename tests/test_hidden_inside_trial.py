@@ -362,11 +362,11 @@ def test_the_command_line_installs_on_an_idle_watch_gvfs_calls_busy(on_the_line,
     """gvfs refuses the unmount for good (a job of it that nothing ends): the update is written
     when nobody works on the watch, and left for later, in the words for it, when files are
     copied to it."""
-    from gio_fake import mounted_by_gvfs, no_answer
+    from gio_fake import FilesCopied, mounted_by_gvfs
 
     storage, fake = watch
     gvfs = mounted_by_gvfs(monkeypatch, storage, fake, left_job=True,
-                           answers=no_answer() if at_work else None)
+                           answers=FilesCopied() if at_work else None)
     code = main(["updates", "--install", "006-D0002-00", "--apply"])
     said = capsys.readouterr()
     if at_work:

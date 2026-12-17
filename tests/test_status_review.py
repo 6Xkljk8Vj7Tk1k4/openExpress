@@ -1572,7 +1572,7 @@ def test_an_update_into_a_hidden_folder_is_installed_though_gvfs_calls_the_watch
     prompts are written to their hidden folder; while files are copied to it, nothing is, the
     watch stays mounted and the message says to try again when that ends."""
     from gi.repository import Adw, Gtk
-    from gio_fake import mounted_by_gvfs, no_answer
+    from gio_fake import FilesCopied, mounted_by_gvfs
     from ptp_fake import FakeDevice
 
     from openexpress import download
@@ -1594,7 +1594,7 @@ def test_an_update_into_a_hidden_folder_is_installed_though_gvfs_calls_the_watch
         fake.add("Garmin/Prompts", hidden=True)
         fake.add("Garmin/Prompts/prompt_bundle.hvm", PROMPTS, hidden=True)
         gvfs = mounted_by_gvfs(monkeypatch, s.storage, fake, left_job=True,
-                               answers=no_answer() if at_work else None)
+                               answers=FilesCopied() if at_work else None)
         (row,) = [w for w in descendants(sec.stack) if isinstance(w, Adw.ActionRow)
                   and w.get_title() == PROMPTS_NAME]
         (button,) = [w for w in descendants(row) if isinstance(w, Gtk.Button)
@@ -3003,7 +3003,7 @@ def test_the_row_says_the_hidden_files_are_out_of_reach_when_the_watch_is_busy(
     """gvfs refuses to unmount the watch as busy. While files are copied to it nothing was tried
     to be written, so the row does not say that writing failed; with nobody at work on it the
     data are updated."""
-    from gio_fake import mounted_by_gvfs, no_answer
+    from gio_fake import FilesCopied, mounted_by_gvfs
 
     from openexpress import satellite
 
@@ -3015,7 +3015,7 @@ def test_the_row_says_the_hidden_files_are_out_of_reach_when_the_watch_is_busy(
     s = plug_in()
     before = _kept(fake)
     gvfs = mounted_by_gvfs(monkeypatch, s.storage, fake, left_job=True,
-                           answers=no_answer() if at_work else None)
+                           answers=FilesCopied() if at_work else None)
     r.win.satellite_row.set_active(True)
     _click_update(r)
     if at_work:

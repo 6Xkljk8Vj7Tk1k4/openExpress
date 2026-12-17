@@ -274,6 +274,7 @@ def test_a_device_nobody_works_on_is_unmounted_although_gvfs_calls_it_busy(made,
     assert done == "done" and device.forced == 1
     assert device.events == ["unmounted", "mounted"]
     assert files.calls.count("query") >= 5  # a small question after each of the five refusals
+    assert device.unmounts_asked == 6
     assert [line for line in lines(caplog) if "by force" in line] == [FORCED]
 
 
@@ -307,8 +308,8 @@ def test_a_question_at_the_end_of_a_file_is_not_enough(made, monkeypatch, caplog
     pauses of one length between the questions, files of about that length would give each of them
     such an answer."""
     caplog.set_level(logging.INFO, logger=LOGGER)
-    plan = CopiedInARow(file_s, left_s=0.02)
-    device, _files, st = made(plan=plan, left_job=True)
+    device, files, st = made(left_job=True)
+    files.plan = CopiedInARow(file_s, left_s=0.02)
     for name, value in OWN.items():
         monkeypatch.setattr(gio_storage, name, value, raising=False)
     left_mounted(device, a_session(opened_by_gvfs(st)), caplog, NOT_AT_ONCE)
@@ -345,10 +346,9 @@ def test_a_device_whose_file_to_ask_about_is_not_known_is_not_forced(made, caplo
 
 
 def test_the_work_of_another_program_that_ends_is_not_cut(made, caplog):
-    """Busy at the five tries and free when gvfs is asked who uses it: unmounted the ordinary
-    way."""
+    """Free at the last try, which asks who uses it: unmounted the ordinary way."""
     caplog.set_level(logging.INFO, logger=LOGGER)
-    device, _files, st = made(busy_refusals=5)
+    device, _files, st = made(busy_refusals=4)
     assert a_session(opened_by_gvfs(st)) == "done"
     assert device.forced == 0 and device.events == ["unmounted", "mounted"]
     assert not any("by force" in line for line in lines(caplog))
