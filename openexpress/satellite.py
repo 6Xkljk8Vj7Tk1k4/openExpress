@@ -49,6 +49,7 @@ from email.utils import parsedate_to_datetime
 
 from openexpress import applog, cache, paths
 from openexpress.device.storage import (
+    DeviceBusy,
     DeviceError,
     DeviceNotResponding,
     connection,
@@ -198,7 +199,7 @@ class Result:
 
 FORMAT = "format"  # Garmin's file, or the device's in its place, is not of the format known
 WRITE = "write"  # the file could not be written to the device
-HIDDEN = "hidden"  # the device's hidden files cannot be reached (no PTP session here)
+HIDDEN = "hidden"  # the device's hidden files cannot be reached (no PTP session here, or now)
 WAIT = "wait:"  # Garmin's server asked to wait: then the time (a Unix time) until when
 NETWORK = "network:"  # Garmin's file could not be had: then the words of the error
 NOT_TAKEN = "not taken"  # the device left our file as written, or renamed it
@@ -670,7 +671,11 @@ def _offer_shown(unit_id: int, device, storage) -> State | None:
 def _look_for_rx(unit_id: int, device, storage) -> State | None:
     """At a sync of a device not known: GPE.bin and GPES.bin of the rxnetworks kind in
     GARMIN/RemoteSW. Shown by the ordinary listing: offered (_offer_shown). Else, at most once in
-    RECHECK, a PTP session reads them hidden; found, the device is offered them (off)."""
+    RECHECK, a PTP session reads them hidden; found, the device is offered them (off). Not after
+    the readings openExpress does by itself were refused as busy hidden_folders.BUSY_TRIES times
+    in this connection."""
+    from openexpress import hidden_folders
+
     if storage.resolve(RX_FOLDER) is None:
         return None
     state = _offer_shown(unit_id, device, storage)
@@ -678,11 +683,21 @@ def _look_for_rx(unit_id: int, device, storage) -> State | None:
         return state
     if getattr(storage, "mass_storage", False) or _checked_lately(unit_id):
         return None
+    tries = hidden_folders.busy_failures(storage)
+    if tries >= hidden_folders.BUSY_TRIES:
+        if not applog.unchanged("satellite data busy", connection(storage), tries):
+            log.info("satellite data: not looked for: the device was refused as busy %d times "
+                     "this connection", tries)
+        return None
     opener = storage.exclusive_ptp()
     if opener is None:
         return None
-    with opener as session:
-        found = {name: {"time": stamp} for name, stamp in times_in(session).items()}
+    try:
+        with opener as session:
+            found = {name: {"time": stamp} for name, stamp in times_in(session).items()}
+    except DeviceBusy:
+        hidden_folders.note_busy(storage)
+        raise
     _note_checked(unit_id)
     if not found:
         log.info("satellite data: no file of the rxnetworks kind on the device; looked at "
@@ -997,6 +1012,9 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                              f"{sha_words(data)}, its first bytes read back)")
     except DeviceNotResponding:
         raise
+    except DeviceBusy:  # no session was had: nothing was tried to be written
+        log.info("satellite data: no session of our own now, the device is busy: nothing checked")
+        return _failed(unit_id, state, HIDDEN, apply)
     except DeviceError as e:
         said.append(f"stopped: not written ({type(e).__name__})")
         log.info("satellite data: in a session of our own: %s", "; ".join(said))

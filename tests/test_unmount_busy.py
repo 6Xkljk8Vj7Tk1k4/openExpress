@@ -37,7 +37,8 @@ def made(monkeypatch):
     for name, value in (("UNMOUNT_TIMEOUT_S", 2.0), ("MOUNT_TIMEOUT_S", 1.0),
                         ("CANCEL_WAIT_S", 0.2), ("SETTLED_S", 0.2), ("SETTLE_POLL_S", 0.01),
                         ("SETTLE_LIMIT_S", 2.0), ("REMOUNT_READY_S", 1),
-                        ("OWN_USE_WAIT_S", 2.0), ("UNMOUNT_BUSY_PAUSE_S", 0.01),
+                        ("OWN_USE_WAIT_S", 2.0), ("UNMOUNT_PAUSES_S", (0.01,) * 4),
+                        ("ANSWER_WITHIN_S", 5.0),
                         ("MOUNT_WAIT_S", 5.0), ("UNPLUG_POLL_S", 0.02)):
         monkeypatch.setattr(gio_storage, name, value, raising=False)
     monkeypatch.setattr(gio_storage, "_quiet_until", {})
@@ -220,6 +221,153 @@ def test_a_device_busy_at_every_try_stays_mounted(made, monkeypatch, caplog):
     assert device.unmounts_asked == 5 and device.events == [] and device.mounted
     assert not session_mark.active(PLACE)
     assert "PTP: gvfs said the device is busy 5 times; not unmounted" in lines(caplog)
+
+
+# --- gvfs refuses it as busy although nothing is done on the device ---------------------------
+
+# The listing of a folder over MTP that a program cancelled stays a job of gvfs for good: from
+# then on it refuses every unmount as busy, until the device is unplugged.
+
+FORCED = ("PTP: unmounting the device by force: gvfs refused 5 times as busy, but no program has a "
+          "file of it open and it answered 5 of 5 small questions at once")
+
+
+# The program's own pauses and limit, which `made` makes short and long.
+OWN = {name: getattr(gio_storage, name, None) for name in ("UNMOUNT_PAUSES_S", "ANSWER_WITHIN_S")}
+
+
+class CopiedInARow:
+    """A plan of MtpFiles: files of `file_s` seconds each copied one after another, `left_s` of
+    the first one left at the first small question. gvfs does one thing at a time on an MTP
+    device, so a question is answered when the file under way ends."""
+
+    def __init__(self, file_s, left_s):
+        self.file_s, self.left_s, self.begun, self.asked = file_s, left_s, None, 0
+
+    def get(self, key):
+        if key[0] != "query":
+            return None
+        now = time.monotonic()
+        self.begun = self.begun or now
+        self.asked += 1
+        into = (now - self.begun + self.file_s - self.left_s) % self.file_s
+        return GioOp("before", delay_s=self.file_s - into)
+
+
+def opened_by_gvfs(st):
+    """`st` as the program opens a device: at its place on USB, its GarminDevice.xml found."""
+    st.usb, st.device_xml = gio_storage.GarminUsb(None, *PLACE), "GARMIN/GarminDevice.xml"
+    return st
+
+
+@pytest.mark.parametrize("where", ["command line", "window"])
+def test_a_device_nobody_works_on_is_unmounted_although_gvfs_calls_it_busy(made, caplog, where):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    device, files, st = made(left_job=True)
+    opened_by_gvfs(st)
+    if where == "command line":
+        done = a_session(st)
+    else:
+        task, session = in_a_worker(lambda: a_session(st), "task")
+        ended(task)
+        done = session["value"]
+    assert done == "done" and device.forced == 1
+    assert device.events == ["unmounted", "mounted"]
+    assert files.calls.count("query") >= 5  # a small question after each of the five refusals
+    assert device.unmounts_asked == 6
+    assert [line for line in lines(caplog) if "by force" in line] == [FORCED]
+
+
+def left_mounted(device, refused, caplog, why) -> None:
+    """The device not forced, the session refused in the words for an operation under way, and
+    the log says why."""
+    assert isinstance(refused, gio_storage.DeviceBusy) and str(refused) == BUSY_TEXT
+    assert str(refused.__cause__) == BUSY
+    assert device.forced == 0 and device.events == [] and device.mounted
+    said = lines(caplog)
+    assert [line for line in said if "by force" in line] == [f"PTP: not unmounted by force: {why}"]
+    assert "PTP: gvfs said the device is busy 5 times; not unmounted" in said
+
+
+NOT_AT_ONCE = "the device did not answer a small question at once (something is done on it)"
+
+
+@pytest.mark.parametrize("unanswered", [1, 3, 5])
+def test_a_device_files_are_copied_to_is_never_unmounted_by_force(made, monkeypatch, caplog,
+                                                                  unanswered):
+    """One of the five questions not answered at once is enough, whichever it is."""
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    monkeypatch.setattr(gio_storage, "ANSWER_WITHIN_S", 0.3, raising=False)
+    device, _files, st = made(plan={("query", unanswered): GioOp("on cancel")}, left_job=True)
+    left_mounted(device, a_session(opened_by_gvfs(st)), caplog, NOT_AT_ONCE)
+
+
+@pytest.mark.parametrize("file_s", [4.0, 0.55, 0.5, 0.28])
+def test_a_question_at_the_end_of_a_file_is_not_enough(made, monkeypatch, caplog, file_s):
+    """The first question falls into the end of a file copied, so it is answered at once; with
+    pauses of one length between the questions, files of about that length would give each of them
+    such an answer."""
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    device, files, st = made(left_job=True)
+    files.plan = CopiedInARow(file_s, left_s=0.02)
+    for name, value in OWN.items():
+        monkeypatch.setattr(gio_storage, name, value, raising=False)
+    left_mounted(device, a_session(opened_by_gvfs(st)), caplog, NOT_AT_ONCE)
+
+
+def test_a_device_with_a_file_open_in_a_program_is_never_unmounted_by_force(made, caplog):
+    """A file read in pieces (played, previewed): between the pieces the device answers at once."""
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    device, _files, st = made(left_job=True, readers=[4242])
+    left_mounted(device, a_session(opened_by_gvfs(st)), caplog,
+                 "1 program(s) have a file of the device open")
+
+
+def test_without_the_list_of_the_programs_nothing_is_forced(made, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    device, _files, st = made(left_job=True, tells=False)
+    left_mounted(device, a_session(opened_by_gvfs(st)), caplog,
+                 "gvfs did not say which programs have a file of the device open")
+
+
+def test_an_error_for_an_answer_is_no_answer(made, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    device, _files, st = made(plan={("query", 2): GioOp(says="error")}, left_job=True)
+    left_mounted(device, a_session(opened_by_gvfs(st)), caplog,
+                 "the device answered a small question with an error")
+
+
+def test_a_device_whose_file_to_ask_about_is_not_known_is_not_forced(made, caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    device, _files, st = made(left_job=True)
+    opened_by_gvfs(st).device_xml = None
+    left_mounted(device, a_session(st), caplog,
+                 "the place of GarminDevice.xml on the device is not known")
+
+
+def test_the_work_of_another_program_that_ends_is_not_cut(made, caplog):
+    """Free at the last try, which asks who uses it: unmounted the ordinary way."""
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    device, _files, st = made(busy_refusals=4)
+    assert a_session(opened_by_gvfs(st)) == "done"
+    assert device.forced == 0 and device.events == ["unmounted", "mounted"]
+    assert not any("by force" in line for line in lines(caplog))
+
+
+def test_the_program_knows_the_file_to_ask_about_once_the_device_is_opened(made, monkeypatch):
+    """In the letter case of the device: gvfs finds nothing at a path in another one."""
+    device, files, _st = made()
+    files.tree = {"Internal/Garmin/GarminDevice.xml": XML}
+    made_storage = gio_storage.GioStorage
+
+    def storage(uri):
+        st = made_storage(uri)
+        st.root = files.file("Internal" if "Internal" in uri else "")
+        return st
+
+    monkeypatch.setattr(gio_storage, "GioStorage", storage)
+    st = gio_storage._mtp_storage(URI, gio_storage.GarminUsb("51b4", *PLACE))
+    assert st.device_xml == "Garmin/GarminDevice.xml"
 
 
 def test_a_busy_device_is_said_in_polish_without_the_words_of_the_system():

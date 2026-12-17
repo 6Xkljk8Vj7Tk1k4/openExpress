@@ -131,7 +131,8 @@ def top_not_seen(folder: str, tops: set[str] | None) -> str | None:
 _kept: dict[tuple, Listing] = {}
 # A reading refused as busy (gvfs, or this process's own operations still under way) is not
 # kept: counted per connection instead, so that the window may try again (at most BUSY_TRIES
-# times a connection) and the command line does not within one command.
+# times a connection) and the command line does not within one command. One count for all that
+# openExpress reads by itself in a session: these folders and the satellite data (satellite.py).
 _busy: dict[tuple, int] = {}
 BUSY_TRIES = 3
 
@@ -152,6 +153,12 @@ def busy_failures(storage: Storage) -> int:
     """How many readings of this connection were refused as busy since it was opened or
     forgotten (forget)."""
     return _busy.get(connection(storage), 0)
+
+
+def note_busy(storage: Storage) -> int:
+    """One more reading of this connection refused as busy; how many that makes."""
+    tries = _busy[connection(storage)] = busy_failures(storage) + 1
+    return tries
 
 
 # A device opened while it was still starting may have no place on USB yet: a session of its own
@@ -292,7 +299,7 @@ def read(storage: Storage, folders: Iterable[str], why: str,
         raise
     except DeviceBusy as e:
         # What the connection read before stays: a later reading may find the device free.
-        tries = _busy[connection(storage)] = busy_failures(storage) + 1
+        tries = note_busy(storage)
         # The words of gvfs when it refused; the error itself is the sentence for the user.
         log.warning("hidden folders: not read, the device was busy (%s); not kept, %d such "
                     "reading(s) this connection", e.__cause__ or e, tries)
@@ -318,8 +325,8 @@ def read(storage: Storage, folders: Iterable[str], why: str,
 def _also_alone(storage: Storage, why: str, progress: Callable[[str], None] | None,
                 also: Callable[[object], None]) -> Listing | None:
     """A session of our own for `also` alone, no folder read: what the connection read before
-    stays as it was, and so does its count of readings refused as busy. A session that cannot
-    be opened or fails is a line of the log."""
+    stays as it was. A session that cannot be opened or fails is a line of the log; one refused
+    as busy counts as a reading refused (busy_failures)."""
     before = kept(storage)
     opener = session_for(storage, progress)
     if opener is None:
@@ -336,6 +343,8 @@ def _also_alone(storage: Storage, why: str, progress: Callable[[str], None] | No
     except DeviceNotResponding:
         raise
     except DeviceError as e:
+        if isinstance(e, DeviceBusy):
+            note_busy(storage)
         log.warning("hidden folders: the session of its own for %s failed (%s: %s)", why,
                     type(e).__name__, e)
     return before

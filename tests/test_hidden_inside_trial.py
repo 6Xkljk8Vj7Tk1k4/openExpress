@@ -351,3 +351,29 @@ def _all(storage):
 
     device = service.read_device(storage, found_now=False)
     return updates.offered(storage, lower_keys(server_answer()), device, forget_installed=False)
+
+
+# --- gvfs refuses to unmount the watch as busy ----------------------------------------------------
+
+
+@pytest.mark.parametrize("at_work", [False, True], ids=["idle", "files copied"])
+def test_the_command_line_installs_on_an_idle_watch_gvfs_calls_busy(on_the_line, watch, downloads,
+                                                                    capsys, monkeypatch, at_work):
+    """gvfs refuses the unmount for good (a job of it that nothing ends): the update is written
+    when nobody works on the watch, and left for later, in the words for it, when files are
+    copied to it."""
+    from gio_fake import FilesCopied, mounted_by_gvfs
+
+    storage, fake = watch
+    gvfs = mounted_by_gvfs(monkeypatch, storage, fake, left_job=True,
+                           answers=FilesCopied() if at_work else None)
+    code = main(["updates", "--install", "006-D0002-00", "--apply"])
+    said = capsys.readouterr()
+    if at_work:
+        assert code == 1 and fake.prompts() == OLD_PROMPTS and fake.steps == []
+        assert ("The device is busy with another operation, such as a copy in the file manager or "
+                "another task of openExpress. Try again when it ends.") in said.err + said.out
+        assert gvfs.forced == 0 and gvfs.mounted and gvfs.events == []
+    else:
+        assert code == 0 and fake.prompts() == NEW_PROMPTS
+        assert gvfs.forced == len(gvfs.events) // 2 > 0 and gvfs.mounted

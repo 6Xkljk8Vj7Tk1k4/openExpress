@@ -1219,6 +1219,44 @@ def test_a_watch_without_them_is_looked_at_once_a_day_at_the_opening(
     assert storage.sessions == 2
 
 
+@pytest.mark.needs_display
+def test_a_busy_watch_is_looked_at_three_times_a_connection_by_itself(
+        tmp_path, clock, never_garmin, in_the_window, caplog):
+    """Refused as busy at the opening, then at each sync: three times in all in one connection,
+    as the folders the watch hides are read. Asked by the user (Refresh, Check Again), or
+    plugged in again, it is looked at anew."""
+    from openexpress import hidden_folders
+    from openexpress.device.storage import DeviceBusy
+
+    caplog.set_level(logging.INFO, logger="openexpress.satellite")
+    storage, device = fenix(tmp_path, clock, {"GPE.bin": hours_ago(clock, 10)})
+    refused = []
+    free = storage.exclusive_ptp
+
+    @contextlib.contextmanager
+    def busy():
+        refused.append(True)
+        raise DeviceBusy("The device is busy with another operation.")
+        yield
+
+    storage.exclusive_ptp = busy
+    opening(storage, device, in_the_window)
+    assert len(refused) == 1
+    for _sync in range(5):
+        assert satellite.update(device, storage) is None
+    assert len(refused) == hidden_folders.BUSY_TRIES == 3
+    said = [r.getMessage() for r in caplog.records]
+    assert said.count("satellite data: not looked for: the device was refused as busy 3 times "
+                      "this connection") == 1
+    hidden_folders.forget(storage)
+    satellite.update(device, storage)
+    assert len(refused) == 4
+    plugged_in_again(storage)
+    storage.exclusive_ptp = free
+    satellite.update(device, storage)
+    assert satellite.load(UNIT).kind == satellite.RXNETWORKS
+
+
 @pytest.mark.parametrize("language", ["en", "pl"])
 def test_how_old_the_data_is_in_hours_under_a_day_else_in_days(clock, language):
     """Each a full sentence of its own, never a time put into another sentence; current only

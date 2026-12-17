@@ -394,6 +394,8 @@ class GioStorage(Storage):
         self.label = root_uri
         self.usb: GarminUsb | None = None
         self.device_uri: str | None = None  # the address gvfs mounts, above the storage
+        # Its GarminDevice.xml in the device's letter case, as found when it was opened.
+        self.device_xml: str | None = None
         # Each write under way: what the target was before it, and whether gio copy said it
         # was copying (see _discard_partial).
         self._attempts: dict[str, _Attempt] = {}
@@ -2523,8 +2525,9 @@ def _mtp_storage(uri: str, usb: GarminUsb | None) -> GioStorage:
     for st in storages:
         st.usb = usb
     for st in storages + [top]:
-        if st.exists("GARMIN/GarminDevice.xml"):
-            st.device_uri = uri
+        found = st.resolve("GARMIN/GarminDevice.xml")
+        if found is not None:
+            st.device_uri, st.device_xml = uri, found
             return st
     raise NotThereYet(_("GARMIN/GarminDevice.xml not found on device {uri}").format(uri=uri))
 
@@ -2655,9 +2658,18 @@ def _key(uri: str) -> str:
 # tries below.
 OWN_USE_WAIT_S = 10.0
 # gvfs refuses an unmount as busy while another program (another openExpress) reads or writes
-# the device: asked this many times in all, this far apart.
-UNMOUNT_TRIES = 5
-UNMOUNT_BUSY_PAUSE_S = 0.5
+# the device: asked once more after each of these pauses (2 s in all). It also refuses for good,
+# until the device is unplugged, when nobody works on the device: the listing of a folder over MTP
+# that a program cancelled (the desktop does, looking at what was plugged in) stays a job of gvfs
+# that nothing ends (gvfs 1.58 to 1.62 at least). Such a device is unmounted by force once it is
+# seen that nobody works on it: no program has a file of it open, and after each refusal it answers
+# a small question at once. gvfs does one thing at a time on an MTP device, so during a
+# copy the answer waits for the end of the file. The pauses are of different lengths on purpose:
+# with equal ones every question may fall into the end of a file when files of about the same
+# length are copied one after another.
+UNMOUNT_PAUSES_S = (0.35, 0.45, 0.55, 0.65)
+# "At once": an idle Venu 2 answered in 0.002 s.
+ANSWER_WITHIN_S = 0.1
 # An operation of a worker thread that meets a session of our own waits for the device to be
 # mounted again at most this long: as long as a step may take before the device counts as
 # stopped (STALL_S). That is more than the session's wait for the operations under way, its
@@ -2993,12 +3005,15 @@ def _wait(start, timeout_s: float, what: str, name: str = "operation", context=N
     raise GioTimedOut(f"{what}: {answer.message}")  # what really happened, as _err says it
 
 
-def _unmount(uri: str) -> None:
+def _unmount(uri: str, force: bool = False, question: Gio.MountOperation | None = None) -> None:
+    """`force`: whatever gvfs still has to do on the device (_unmount_when_free says when); a file
+    being copied whole is finished first. `question`: asked by gvfs when the device is busy."""
     found = _mount_of(uri)
     if found is None:
         raise DeviceError(_("The device is not mounted."))
+    flags = Gio.MountUnmountFlags.FORCE if force else Gio.MountUnmountFlags.NONE
     _wait(lambda done, cancellable: found.unmount_with_operation(
-        Gio.MountUnmountFlags.NONE, None, cancellable,
+        flags, question, cancellable,
         lambda m, res: done(lambda: m.unmount_with_operation_finish(res))),
         UNMOUNT_TIMEOUT_S, _("Cannot unmount the device"), "unmount")
 
@@ -3015,22 +3030,91 @@ def busy_text() -> str:
              "another task of openExpress. Try again when it ends.")
 
 
-def _unmount_when_free(uri: str, what: str) -> None:
-    """_unmount, asked again while gvfs refuses it as busy: UNMOUNT_TRIES times in all,
-    UNMOUNT_BUSY_PAUSE_S apart; then DeviceBusy with busy_text and the words of gvfs as its
-    cause, the device left mounted."""
-    for tried in range(1, UNMOUNT_TRIES + 1):
+def _who_uses_it(programs: list[list[int]]) -> Gio.MountOperation:
+    """For an unmount: gvfs, still refusing the device as busy, asks whether to unmount it all the
+    same and names the processes that have a file of it open, also one only read from time to time
+    (a song played). They go into `programs`; the answer is always Cancel."""
+    question = Gio.MountOperation()
+
+    def asked(operation, _message, processes, _choices) -> None:
+        programs.append(list(processes))
+        operation.reply(Gio.MountOperationResult.ABORTED)
+
+    question.connect("show-processes", asked)
+    return question
+
+
+def _not_answered(storage: Storage) -> str | None:
+    """Why the device may be at work: it did not answer a small question (the size of its
+    GarminDevice.xml) within ANSWER_WITHIN_S. None: answered at once, it has nothing to do."""
+    path = getattr(storage, "device_xml", None)
+    if path is None:
+        return "the place of GarminDevice.xml on the device is not known"
+    late = "the device did not answer a small question at once (something is done on it)"
+    started = time.monotonic()
+    try:
+        _wait(lambda done, cancellable: storage._f(path).query_info_async(
+            "standard::size", Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, cancellable,
+            lambda f, res: done(lambda: f.query_info_finish(res))),
+            ANSWER_WITHIN_S, "small question", "small question", quiet=True)
+    except DeviceNotResponding:
+        raise
+    except GioTimedOut:
+        return late
+    except DeviceError:
+        return "the device answered a small question with an error"
+    # An answer that came with the cancel, after the limit, is a late one too.
+    return None if time.monotonic() - started <= ANSWER_WITHIN_S else late
+
+
+def _unmount_when_free(uri: str, what: str, storage: Storage) -> None:
+    """_unmount, asked again while gvfs refuses it as busy, after each of UNMOUNT_PAUSES_S. Refused
+    to the last, the device is unmounted by force when nothing shows that somebody works on it: it
+    answered a small question at once after every refusal, and no program has a file of it open.
+    Any doubt counts as work: then DeviceBusy with busy_text and the words of gvfs as its cause,
+    the device left mounted."""
+    tries = len(UNMOUNT_PAUSES_S) + 1
+    work = None  # why somebody may work on it
+    for tried in range(1, tries + 1):
+        last = tried == tries
+        programs: list[list[int]] = []
         try:
-            _unmount(uri)
+            if last and work is None:
+                _unmount(uri, question=_who_uses_it(programs))
+            else:
+                _unmount(uri)
+            return
+        except DeviceNotResponding:
+            raise
+        except DeviceBusy as e:
+            refused = e
+        except DeviceError:
+            if not programs:
+                raise  # not a refusal as busy, whose question was answered with Cancel
+        if last and work is None:
+            if not programs:
+                work = "gvfs did not say which programs have a file of the device open"
+            elif programs[0]:
+                work = f"{len(programs[0])} program(s) have a file of the device open"
+        work = work or _not_answered(storage)
+        if not last:
+            pause = UNMOUNT_PAUSES_S[tried - 1]
+            log.info("%s: gvfs says the device is busy, tried again in %.1f s (%d of %d)",
+                     what, pause, tried + 1, tries)
+            time.sleep(pause)
+    if work is None:
+        log.info("%s: unmounting the device by force: gvfs refused %d times as busy, but no "
+                 "program has a file of it open and it answered %d of %d small questions at once",
+                 what, tries, tries, tries)
+        try:
+            _unmount(uri, force=True)
             return
         except DeviceBusy as e:
-            if tried == UNMOUNT_TRIES:
-                log.info("%s: gvfs said the device is busy %d times; not unmounted", what,
-                         tried)
-                raise DeviceBusy(busy_text()) from e
-            log.info("%s: gvfs says the device is busy, tried again in %.1f s (%d of %d)",
-                     what, UNMOUNT_BUSY_PAUSE_S, tried + 1, UNMOUNT_TRIES)
-            time.sleep(UNMOUNT_BUSY_PAUSE_S)
+            refused = e
+    else:
+        log.info("%s: not unmounted by force: %s", what, work)
+    log.info("%s: gvfs said the device is busy %d times; not unmounted", what, tries)
+    raise DeviceBusy(busy_text()) from refused
 
 
 def _mounted_again(location, res) -> None:
@@ -3156,7 +3240,7 @@ def _unmounted(storage: Storage, what: str, closed: str, whole: str):
 
     Before it, this process's own operations on the device end (_InUse; DeviceBusy when they
     still run after OWN_USE_WAIT_S, nothing unmounted), and an unmount gvfs refuses as busy is
-    asked again (_unmount_when_free)."""
+    asked again, then forced when nobody works on the device (_unmount_when_free)."""
     uri = storage.device_uri
     # This process's operations on the device end first.
     with _in_use_of(uri).taken(what), _unmounted_now(uri, storage, what, closed,
@@ -3174,7 +3258,7 @@ def _unmounted_now(uri: str, storage: Storage, what: str, closed: str, whole: st
     try:
         log.info("%s: unmounting the device from gvfs", what)
         try:
-            _unmount_when_free(uri, what)
+            _unmount_when_free(uri, what, storage)
         except (GioTimedOut, KeyboardInterrupt) as stopped:
             # Cancelled, gvfs may unmount it all the same, now or a moment later: seen as it
             # settles, mounted again if it is unmounted, so that it is not left without a
