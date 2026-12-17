@@ -199,7 +199,7 @@ class Result:
 
 FORMAT = "format"  # Garmin's file, or the device's in its place, is not of the format known
 WRITE = "write"  # the file could not be written to the device
-HIDDEN = "hidden"  # the device's hidden files cannot be reached (no PTP session here)
+HIDDEN = "hidden"  # the device's hidden files cannot be reached (no PTP session here, or now)
 WAIT = "wait:"  # Garmin's server asked to wait: then the time (a Unix time) until when
 NETWORK = "network:"  # Garmin's file could not be had: then the words of the error
 NOT_TAKEN = "not taken"  # the device left our file as written, or renamed it
@@ -1012,6 +1012,9 @@ def _rx_update(unit_id: int, device, storage, state: State, apply: bool) -> Resu
                              f"{sha_words(data)}, its first bytes read back)")
     except DeviceNotResponding:
         raise
+    except DeviceBusy:  # no session was had: nothing was tried to be written
+        log.info("satellite data: no session of our own now, the device is busy: nothing checked")
+        return _failed(unit_id, state, HIDDEN, apply)
     except DeviceError as e:
         said.append(f"stopped: not written ({type(e).__name__})")
         log.info("satellite data: in a session of our own: %s", "; ".join(said))
