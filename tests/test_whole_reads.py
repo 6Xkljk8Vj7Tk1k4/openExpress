@@ -15,7 +15,7 @@ import types
 from collections import namedtuple
 
 import pytest
-from gio_fake import GioOp, MtpFiles
+from gio_fake import GioOp, MtpFiles, in_a_worker, settle
 
 from openexpress import updates
 from openexpress.device import whole_reads
@@ -197,6 +197,42 @@ def test_a_slow_copy_whose_bytes_keep_coming_is_not_a_stall(mtp, monkeypatch):
     assert time.monotonic() - started > gio_storage.STALL_S and not st.stalled
 
 
+def queries(count: int, each_s: float) -> dict:
+    return {("query", n): GioOp("before", delay_s=each_s) for n in range(1, count + 1)}
+
+
+def together(*works) -> list[dict]:
+    """Each of `works` in a thread of its own, at once; what each said."""
+    threads = [in_a_worker(work) for work in works]
+    settle(*(t for t, _said in threads))
+    assert not any(t.is_alive() for t, _said in threads)
+    return [said for _t, said in threads]
+
+
+def test_a_step_that_waits_while_a_copy_goes_on_is_no_stall(mtp, monkeypatch):
+    """The bytes of a copy that keep coming are answers of the device: a question of another
+    work, which waits for the end of the copy, does not count as a stall."""
+    monkeypatch.setattr(gio_storage, "STALL_S", 0.5)
+    files, st, data = mtp(plan=queries(1, 1.0))
+    files.most = None
+    files.copy_piece_delay_s = 0.2
+    copy, query = together(lambda: whole_reads.whole_file(st, PATH, len(data), stream_of(st)),
+                           lambda: st.info(PATH).size)
+    assert query.get("value") == len(data), query
+    assert copy.get("value") == data and not st.stalled
+
+
+def test_a_copy_that_waits_while_the_device_answers_another_work_is_no_stall(mtp, monkeypatch):
+    monkeypatch.setattr(gio_storage, "STALL_S", 0.5)
+    files, st, data = mtp(plan=queries(8, 0.2))
+    files.most = len(data)  # in one piece
+    files.copy_piece_delay_s = 0.9
+    copy, query = together(lambda: whole_reads.whole_file(st, PATH, len(data), stream_of(st)),
+                           lambda: [st.info(PATH).size for _ in range(8)])
+    assert copy.get("value") == data, copy
+    assert query.get("value") == [len(data)] * 8 and not st.stalled
+
+
 def test_the_log_says_the_pace_of_a_copy_without_a_name(mtp, caplog):
     caplog.set_level(logging.INFO, logger=LOGGER)
     _files, st, data = mtp()
@@ -290,7 +326,7 @@ with open(dest, "wb") as f:
         sys.stdout.write(f"\\rTransferred {done / 1e6:.1f} MB out of {total / 1e6:.1f} MB "
                          "(1.0 MB/s)")
         sys.stdout.flush()
-        time.sleep(0.02)
+        time.sleep(0.2 if mode == "slow" else 0.02)
 sys.stdout.write("\\n")
 """
 
@@ -299,7 +335,7 @@ sys.stdout.write("\\n")
 def flatpak(mtp, monkeypatch, tmp_path):
     """make(mode): the made-up watch as the Flatpak copies from it: the host's gio copy is a
     script of this computer that copies the watch's file ("ok", "refused" before its first
-    byte, "late": fails half-way, "stall": stops half-way); leaves `commands`."""
+    byte, "late": fails half-way, "stall": stops half-way, "slow"); leaves `commands`."""
     monkeypatch.setattr(gio_storage, "in_flatpak", lambda: True)
     monkeypatch.setattr(gio_storage, "_host_visible", lambda path: True)
     monkeypatch.setattr(gio_storage.shutil, "which", lambda name: f"/usr/bin/{name}")
@@ -395,6 +431,35 @@ def test_in_the_flatpak_a_stall_ends_the_copy_on_the_host(flatpak):
     with pytest.raises(DeviceNotResponding):
         whole_reads.whole_file(w.st, PATH, len(w.data), stream_of(w.st))
     assert w.st.stalled and gone(w.pid()) and left() == []
+
+
+def test_in_the_flatpak_a_step_that_waits_while_a_copy_goes_on_is_no_stall(flatpak):
+    w = flatpak("slow")
+    w.files.plan = queries(1, 1.0)
+    copy, query = together(
+        lambda: whole_reads.whole_file(w.st, PATH, len(w.data), stream_of(w.st)),
+        lambda: w.st.info(PATH).size)
+    assert query.get("value") == len(w.data), query
+    assert copy.get("value") == w.data and not w.st.stalled
+
+
+def test_in_the_flatpak_a_copy_stalls_the_limit_after_the_last_answer_to_another_work(flatpak):
+    w = flatpak("stall")
+    w.files.plan = queries(5, 0.3)
+    started = time.monotonic()
+    ended = []
+
+    def copy():
+        try:
+            return whole_reads.whole_file(w.st, PATH, len(w.data), stream_of(w.st))
+        finally:
+            ended.append(time.monotonic() - started)
+
+    copied, query = together(copy, lambda: [w.st.info(PATH).size for _ in range(5)])
+    assert query.get("value") == [len(w.data)] * 5, query
+    assert isinstance(copied.get("error"), DeviceNotResponding)
+    assert ended[0] >= 1.5 + 0.5 - 0.05  # five answers, then the limit
+    assert gone(w.pid()) and left() == []
 
 
 def test_in_the_flatpak_a_progress_that_raises_ends_the_copy_on_the_host(flatpak):

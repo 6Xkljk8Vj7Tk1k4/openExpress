@@ -47,7 +47,8 @@ class GioOp:
 
     when: "at once" (within start; Gio never does), "next turn", "before" (`delay_s` after
     start), "on cancel" (`delay_s` after the cancel), "never" (the cancel ignored).
-    says: "done", "error" (`message`), "already mounted" or "not found"; `on_cancel`: "done"
+    says: "done", "error" (`message`), "already mounted" or "not found", in a plan of MtpFiles
+    also None (what the device says when nothing is planned); `on_cancel`: "done"
     (too late), "cancelled" or "error". `strict`: fails without a Gio.Cancellable.
     Leaves `delivered` (word, thread name)."""
 
@@ -406,8 +407,10 @@ class MtpFiles:
         """The made-up operation of the next call of `kind`."""
         self.calls.append(kind)
         self.mounted_at.append(self.mounted())
-        op = self.plan.get((kind, self.calls.count(kind))) or GioOp(
-            says="not mounted" if not self.mounted() else "not found" if missing else "done")
+        says = "not mounted" if not self.mounted() else "not found" if missing else "done"
+        op = self.plan.get((kind, self.calls.count(kind))) or GioOp(says=says)
+        if op.says is None:  # planned late only
+            op.says = says
         self._ops.append(op)
         return op
 
@@ -634,6 +637,41 @@ class FilesCopied:
 
     def get(self, key):
         return GioOp("on cancel") if key[0] == "query" else None
+
+
+class SlowListings:
+    """A plan of MtpFiles on a watch that takes `takes_s` to list a folder, read by two threads at
+    once: gvfs does one thing at a time on an MTP device, and not in the order asked. The thread
+    that lists first gets its first `count` listings one after another; the first question of any
+    other thread is answered only after them."""
+
+    def __init__(self, takes_s, count=3):
+        self.takes_s, self.count = takes_s, count
+        self.first, self.listed = None, 0
+        self.others: set[int] = set()
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        me = threading.get_ident()
+        with self._lock:
+            if self.first is None and key[0] == "list":
+                self.first = me
+            if me == self.first:
+                if key[0] != "list" or self.listed == self.count:
+                    return None
+                self.listed += 1
+                return GioOp("before", says=None, delay_s=self.takes_s)
+            if self.first is None or me in self.others:
+                return None
+            self.others.add(me)
+            return GioOp("before", says=None, delay_s=self.takes_s * (self.count + 0.5))
+
+
+class NoAnswers:
+    """A plan of MtpFiles on a device that stopped responding: nothing is answered."""
+
+    def get(self, key):
+        return GioOp("never")
 
 
 def in_a_worker(fn, name="worker"):
