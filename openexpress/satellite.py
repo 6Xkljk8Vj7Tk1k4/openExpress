@@ -49,6 +49,7 @@ from email.utils import parsedate_to_datetime
 
 from openexpress import applog, cache, paths
 from openexpress.device.storage import (
+    DeviceBusy,
     DeviceError,
     DeviceNotResponding,
     connection,
@@ -670,7 +671,11 @@ def _offer_shown(unit_id: int, device, storage) -> State | None:
 def _look_for_rx(unit_id: int, device, storage) -> State | None:
     """At a sync of a device not known: GPE.bin and GPES.bin of the rxnetworks kind in
     GARMIN/RemoteSW. Shown by the ordinary listing: offered (_offer_shown). Else, at most once in
-    RECHECK, a PTP session reads them hidden; found, the device is offered them (off)."""
+    RECHECK, a PTP session reads them hidden; found, the device is offered them (off). Not after
+    the readings openExpress does by itself were refused as busy hidden_folders.BUSY_TRIES times
+    in this connection."""
+    from openexpress import hidden_folders
+
     if storage.resolve(RX_FOLDER) is None:
         return None
     state = _offer_shown(unit_id, device, storage)
@@ -678,11 +683,21 @@ def _look_for_rx(unit_id: int, device, storage) -> State | None:
         return state
     if getattr(storage, "mass_storage", False) or _checked_lately(unit_id):
         return None
+    tries = hidden_folders.busy_failures(storage)
+    if tries >= hidden_folders.BUSY_TRIES:
+        if not applog.unchanged("satellite data busy", connection(storage), tries):
+            log.info("satellite data: not looked for: the device was refused as busy %d times "
+                     "this connection", tries)
+        return None
     opener = storage.exclusive_ptp()
     if opener is None:
         return None
-    with opener as session:
-        found = {name: {"time": stamp} for name, stamp in times_in(session).items()}
+    try:
+        with opener as session:
+            found = {name: {"time": stamp} for name, stamp in times_in(session).items()}
+    except DeviceBusy:
+        hidden_folders.note_busy(storage)
+        raise
     _note_checked(unit_id)
     if not found:
         log.info("satellite data: no file of the rxnetworks kind on the device; looked at "
