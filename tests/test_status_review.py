@@ -55,6 +55,7 @@ from fakes import (
     seven_days,
     show_remembered,
     turn_until,
+    usb_devices,
     wait,
     window_picture,
     xml_with,
@@ -939,6 +940,104 @@ def test_the_updates_page_lists_a_hidden_file_on_the_device_with_the_components(
             assert narrowest <= NARROWEST, f"the window needs {narrowest} px"
         shot(r, "hidden-file-on-device")
         assert said == [], said
+
+
+# --- a watch that takes long to list a folder, and one that stopped responding ------------------
+
+SLOW_LIMIT = 1.0  # the limit of a step in these tests (gio_storage.STALL_S)
+
+
+@pytest.fixture
+def over_gvfs(review, monkeypatch, tmp_path):
+    """plug_in(): the made-up watch, its files given by a made-up gvfs (gio_fake.MtpFiles) to the
+    program's own storage of a device over MTP, plugged in and opened as the user does it, with
+    the check for updates and the poll of USB as they are. Returns the window and its session;
+    from its opening on the device answers as `plan` says."""
+    from gio_fake import MtpFiles
+
+    from openexpress.device import gio_storage
+    from openexpress.gui.app import MainWindow
+    from openexpress.gui.detection import DeviceDetection
+    from openexpress.gui.device_page import DevicePage
+
+    monkeypatch.setattr(MainWindow, "_check_updates_quietly", DevicePage._check_updates_quietly)
+    monkeypatch.setattr(MainWindow, "_poll_usb", DeviceDetection._poll_usb)
+    monkeypatch.setattr(gio_storage, "STALL_S", SLOW_LIMIT)
+    monkeypatch.setattr(gio_storage, "CANCEL_WAIT_S", 0.1)
+    monkeypatch.setattr(gio_storage, "find_devices", list)  # nothing of this computer
+    usb_devices(monkeypatch, tmp_path / "usb")({"3-1": ("51b4", 3, 14)})
+    made = []
+
+    def plug_in(plan):
+        r = review("en", WIDE)
+        shape = SHAPES["watch"]
+        root = r.root / "slow"
+        make_device(root, shape)
+        s = session_of(root, shape)
+        files = MtpFiles({p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None
+                          for p in root.rglob("*")},
+                         space={"filesystem::free": CAPACITY // 2, "filesystem::size": CAPACITY})
+        made.append(files)
+        s.storage = gio_storage.GioStorage("mtp://Made_Up_Device/Internal")
+        s.storage.root, s.storage.usb = files.file(), gio_storage.GarminUsb("51b4", 3, 14)
+        monkeypatch.setattr(s.client, "software_updates",
+                            lambda raw, include_reinstalls=False: {})
+        opened = MainWindow.show_device
+
+        def show_device(win):
+            files.plan = plan
+            opened(win)
+
+        monkeypatch.setattr(MainWindow, "show_device", show_device)
+        r.plugged["now"] = s
+        r.win.refresh_device()
+        wait(lambda: files.plan is plan, "the watch opened")
+        return r.win, s
+
+    yield plug_in
+    for files in made:
+        files.clean()
+
+
+def test_a_watch_slow_to_list_its_folders_is_not_said_to_have_stopped_responding(over_gvfs):
+    """A watch that lists a folder in many seconds, opened: the window reads its diagnostics and
+    checks its updates at once, and one of the two waits longer than the limit while the other
+    gets its answers. No banner, the device stays open, both readings end."""
+    from gio_fake import SlowListings
+
+    plan = SlowListings(SLOW_LIMIT * 0.6, count=2)
+    win, s = over_gvfs(plan)
+    began = time.monotonic()
+    wait(lambda: win.session is not s or (
+        s.diagnostics_reading is not None and s.diagnostics_reading.is_set()
+        and win._update_check_session is None and s.diagnostics is not None),
+        "both readings")
+    win._poll_usb()  # as every few seconds: what a work in the background met is said
+    assert win.session is s and win._stalled == []
+    assert not win.start.banner.get_revealed() and win._banner_kind != "stalled"
+    assert win.update_state not in (None, "failed")
+    assert plan.listed == plan.count and plan.others  # the two did read at once
+    assert time.monotonic() - began > SLOW_LIMIT * 1.2  # and one waited longer than the limit
+
+
+def test_a_watch_that_answers_nothing_is_said_to_have_stopped_responding(over_gvfs):
+    """The same opening with no answer to anything: the banner names the watch once the limit is
+    over, not before, and the device is closed."""
+    from gio_fake import NoAnswers
+
+    win, s = over_gvfs(NoAnswers())
+    began = time.monotonic()
+
+    def said():
+        win._poll_usb()
+        return win.session is None
+
+    wait(said, "the banner")
+    assert time.monotonic() - began >= SLOW_LIMIT - 0.1
+    assert s.storage.stalled
+    assert win.start.banner.get_revealed()
+    assert win.start.banner.get_title() == (
+        "The device Made-up Watch stopped responding. Unplug it and plug it in again.")
 
 
 # --- an offer whose file is on the device while the device does not list its component --------

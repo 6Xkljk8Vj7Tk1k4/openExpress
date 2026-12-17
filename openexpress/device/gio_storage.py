@@ -346,7 +346,10 @@ def _on_the_device(method):
     return held
 
 # A step of a read (one answer of gvfs: opening a listing or a file, a portion of the listing,
-# a chunk of the file, a query) with no answer this long: the device stopped responding.
+# a chunk of the file, a query) with no answer this long, while the device answered no other step
+# of this process either: the device stopped responding. gvfs does one thing at a time on an MTP
+# device, so with two works at once a step waits for the other one's, and some watches take more
+# than ten seconds to list one folder.
 STALL_S = 30.0
 SLOW_STEP_S = 5.0  # a step answered after this long is noted in the log
 LIST_PORTION = 100  # entries asked for at a time in a listing
@@ -376,6 +379,11 @@ class _Attempt:
     _UNKNOWN), and whether gio copy reported progress."""
     before: object
     progressed: bool = False
+
+
+# When each device last answered a step of a read of this process, whichever storage of it asked
+# (time.monotonic), by its place on USB.
+_last_answers: dict[tuple[int, int], float] = {}
 
 
 class GioStorage(Storage):
@@ -420,13 +428,15 @@ class GioStorage(Storage):
             raise again
 
     def _step(self, start, what: str, name: str, context=None) -> None:
-        """One step of a read from the device, waited for (_wait) at most STALL_S: with no
-        answer by then the device stopped responding (DeviceNotResponding, whatever its answer
-        to the cancel), which the storage keeps; other failures as _wait says them."""
+        """One step of a read from the device, waited for (_wait) until the device has answered
+        no step of this process for STALL_S: then it stopped responding (DeviceNotResponding,
+        whatever its answer to the cancel), which the storage keeps; other failures as _wait
+        says them."""
         self._responding()
         started = time.monotonic()
         try:
-            _wait(start, STALL_S, what, name, context=context, quiet=True)
+            _wait(start, STALL_S, what, name, context=context, quiet=True,
+                  answered=self._last_answer)
         except GioTimedOut as e:
             raise self._stall(what, name, started) from e
         except Exception:
@@ -443,16 +453,35 @@ class GioStorage(Storage):
         self._log_stall(name, started)
         return self._stalled
 
-    def _answered_now(self, name: str, started: float) -> None:
+    def _note_answer(self) -> float:
+        """The device answered a step, or more bytes of a copy came: when."""
         self._answered = now = time.monotonic()
+        place = usb_place(self.usb)
+        if place is not None:
+            _last_answers[place] = now
+        return now
+
+    def _last_answer(self) -> float | None:
+        """When the device last answered a step of this process, through this storage or another
+        one of it; None: not yet."""
+        times = [self._answered, _last_answers.get(usb_place(self.usb))]
+        return max((t for t in times if t is not None), default=None)
+
+    def _answered_now(self, name: str, started: float) -> None:
+        now = self._note_answer()
         if now - started > SLOW_STEP_S:
             log.info("device: a %s took %.1f s", name, now - started)
 
     def _log_stall(self, name: str, started: float) -> None:
         """What the step was, how long the device had not been asked before it, how long the
         storage had been open and who mounted the device: never a path or an address."""
-        last = (f"{started - self._answered:.1f} s before this step"
-                if self._answered is not None else "none yet")
+        answered = self._last_answer()
+        if answered is None:
+            last = "none yet"
+        elif answered <= started:
+            last = f"{started - answered:.1f} s before this step"
+        else:  # to another step, while this one waited
+            last = f"{answered - started:.1f} s after the beginning of this step"
         opened = (f"{started - self._opened:.1f} s before this step"
                   if self._opened is not None else "at a time not known")
         log.warning("device: no answer to a %s in %g s, the device stopped responding; its last "
@@ -589,9 +618,10 @@ class GioStorage(Storage):
         Flatpak the host's gio copy (gvfs copies for a sandboxed app no faster than a stream).
         `size`: the listed size, for the progress and the log. `told(done, total)` as the bytes
         come; a `told` that raises stops the copy and its error passes on. No progress for
-        STALL_S: DeviceNotResponding, kept as for a read. Refused before its first byte:
-        CopyNotStarted (nothing to remove); any other failure: DeviceError. Whatever stopped it,
-        `dest` is removed. Returns the bytes copied."""
+        STALL_S, and no answer to another step meanwhile: DeviceNotResponding, kept as for a
+        read. Refused before its first byte: CopyNotStarted (nothing to remove); any other
+        failure: DeviceError. Whatever stopped it, `dest` is removed. Returns the bytes
+        copied."""
         self._responding()
         what = _("Cannot read {path}").format(path=real_path)
         way = "the host's gio copy" if in_flatpak() else "Gio.File.copy"
@@ -612,7 +642,7 @@ class GioStorage(Storage):
             if not done:
                 dest.unlink(missing_ok=True)
         took = time.monotonic() - started
-        self._answered = time.monotonic()
+        self._note_answer()
         log.info("device: a file copied whole by %s: %s in %.1f s, %.2f MB/s%s", way,
                  applog.size(copied), took, copied / took / 1e6 if took > 0 else 0.0,
                  "" if copied == size else f" (listed with {applog.size(size)})")
@@ -635,6 +665,7 @@ class GioStorage(Storage):
                 if current <= state["done"]:
                     return
                 state["done"] = current
+                self._note_answer()
                 alive()
                 if told is not None and state["error"] is None:
                     try:
@@ -657,7 +688,8 @@ class GioStorage(Storage):
                 raise refused from e
 
         try:
-            _wait(start, STALL_S, what, "copy", quiet=True, renewable=True)
+            _wait(start, STALL_S, what, "copy", quiet=True, renewable=True,
+                  answered=self._last_answer)
         except GioTimedOut as e:
             raise self._stall(what, "copy", started) from e
         except DeviceNotResponding:
@@ -675,9 +707,10 @@ class GioStorage(Storage):
                    started: float) -> None:
         """copy_to_local in the Flatpak: the host's gio copy (flatpak-spawn --watch-bus), into
         a folder the host sees under the same path. The bytes so far from what gio copy -p
-        prints and from the size of `dest`; neither growing for STALL_S is a stall. A stall, a
-        `told` that raises, or an error ends the command (flatpak-spawn passes it on, and
-        --watch-bus ends the copy on the host when flatpak-spawn ends)."""
+        prints and from the size of `dest`; neither growing for STALL_S, and no answer to
+        another step meanwhile, is a stall. A stall, a `told` that raises, or an error ends the
+        command (flatpak-spawn passes it on, and --watch-bus ends the copy on the host when
+        flatpak-spawn ends)."""
         if not _host_visible(dest.parent):
             # The reason before the path: the log's filter takes all after a path for it.
             raise CopyNotStarted(f"{what}: the host does not see {dest.parent}")
@@ -693,8 +726,8 @@ class GioStorage(Storage):
                 with suppress(OSError):
                     now = dest.stat().st_size
                     if now > state["seen"]:
-                        state["seen"], state["last"] = now, time.monotonic()
-                if time.monotonic() - state["last"] > STALL_S:
+                        state["seen"], state["last"] = now, self._note_answer()
+                if time.monotonic() - max(state["last"], self._last_answer() or 0) > STALL_S:
                     state["stalled"] = True
                     _end(proc)
                     return
@@ -707,7 +740,7 @@ class GioStorage(Storage):
         def on_fraction(fraction: float) -> None:
             if int(fraction * size) <= state["done"]:
                 return
-            state["done"], state["last"] = int(fraction * size), time.monotonic()
+            state["done"], state["last"] = int(fraction * size), self._note_answer()
             if told is not None:
                 told(state["done"], size)
 
@@ -2899,7 +2932,7 @@ def _ms(seconds: float) -> int:
 
 
 def _wait(start, timeout_s: float, what: str, name: str = "operation", context=None,
-          quiet: bool = False, renewable: bool = False) -> None:
+          quiet: bool = False, renewable: bool = False, answered=None) -> None:
     """Run one asynchronous Gio operation to its end: in a worker thread on a main context of
     its own (or `context`, shared by the steps of one listing or of one file read:
     _steps_context), in the main thread on the global default one. `start(done,
@@ -2908,7 +2941,9 @@ def _wait(start, timeout_s: float, what: str, name: str = "operation", context=N
     within CANCEL_WAIT_S. `quiet` (the many steps of reads): no DEBUG line for an answer in
     time, and a stall at the time limit is information (the storage warns of it).
     `renewable` (a copy, which answers once at its end): `start(done, cancellable, alive)`,
-    and each call of `alive()` (its progress, in the same context) gives it `timeout_s` anew."""
+    and each call of `alive()` (its progress, in the same context) gives it `timeout_s` anew.
+    `answered()`: when the device last answered anything else (None: not yet); the time limit
+    counts from then when that is later, as this operation may only wait for its turn."""
     # Gio gives the answer in the main context that was the default of the thread when the
     # operation began. A worker thread's own context, pushed for the wait, needs nothing of
     # the main thread for the answer and the time limit (the window holds the global default
@@ -2936,17 +2971,24 @@ def _wait(start, timeout_s: float, what: str, name: str = "operation", context=N
         loop.quit()
 
     def at_the_limit():
-        if not answers:  # an answer in the same turn of the loop comes first
-            cancelled.append(True)
-            cancellable.cancel()  # Gio answers all the same: cancelled, or done if too late
-            grace = GLib.timeout_source_new(_ms(CANCEL_WAIT_S))
-            grace.set_callback(lambda *_a: loop.quit() or False)
-            sources.append(grace)
-            grace.attach(context)
+        if answers:  # an answer in the same turn of the loop comes first
+            return False
+        last = answered() if answered is not None else None
+        if last is not None and last > started:
+            left = timeout_s - (time.monotonic() - last)
+            if left > 0:
+                new_timer(left)
+                return False
+        cancelled.append(True)
+        cancellable.cancel()  # Gio answers all the same: cancelled, or done if too late
+        grace = GLib.timeout_source_new(_ms(CANCEL_WAIT_S))
+        grace.set_callback(lambda *_a: loop.quit() or False)
+        sources.append(grace)
+        grace.attach(context)
         return False
 
-    def new_timer():
-        timer = GLib.timeout_source_new(_ms(timeout_s))
+    def new_timer(seconds=timeout_s):
+        timer = GLib.timeout_source_new(_ms(seconds))
         timer.set_callback(lambda *_a: at_the_limit())
         sources.append(timer)
         timer.attach(context)

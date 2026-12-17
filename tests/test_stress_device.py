@@ -275,14 +275,14 @@ def test_the_wait_of_its_run_passes_every_argument_on(stress, monkeypatch):
     got = []
 
     def recorded(start, timeout_s, what, name="operation", context=None, quiet=False,
-                 renewable=False):
-        got.append((timeout_s, what, name, context, quiet, renewable))
+                 renewable=False, answered=None):
+        got.append((timeout_s, what, name, context, quiet, renewable, answered))
         start(lambda finish: None, None)
 
     monkeypatch.setattr(gio_storage, "_wait", recorded)
     answers = []
     with stress.instrumented(stress.Summary(), answers, None):
         gio_storage._wait(lambda done, cancellable: done(None), 5.0, "Reading", "listing",
-                          context="its context", quiet=True)
-    assert got == [(5.0, "Reading", "listing", "its context", True, False)]
+                          context="its context", quiet=True, answered="its last answer")
+    assert got == [(5.0, "Reading", "listing", "its context", True, False, "its last answer")]
     assert [name for name, _waiting, _answering in answers] == ["listing"]

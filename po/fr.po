@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.10.4\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 19:56+0100\n"
-"PO-Revision-Date: 2026-12-14 21:08+0000\n"
+"POT-Creation-Date: 2026-12-16 22:08+0100\n"
+"PO-Revision-Date: 2026-12-16 21:37+0000\n"
 "Last-Translator: Tomasz Bojanowski "
 "<tbojanowski@users.noreply.hosted.weblate.org>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/openexpress/"
@@ -4237,8 +4237,8 @@ msgstr "La playlist ne comporte aucune piste pouvant être ajoutée."
 msgid "Files to remove: {count}"
 msgstr "Fichiers à supprimer : {count}"
 
-#. TRANSLATORS: `openexpress music remove --apply` on a USB drive, after "Removed 2 files.":
-#. the folders of the files removed (an album, an artist) that were left empty
+#. TRANSLATORS: `openexpress music remove --apply`, after "Removed 2 files.": the folders of
+#. the files removed (an album, an artist) that were left empty, removed too
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Removed {count} empty folder."
@@ -12786,11 +12786,15 @@ msgctxt "satellite data"
 msgid "Experimental"
 msgstr "Expérimental"
 
-#. TRANSLATORS: in the subtitle of the row Satellite Data while its switch is off
+#. TRANSLATORS: in the subtitle of the row Satellite Data while its switch is off: once
+#. turned on, each sync updates them, and so does the button the row then shows (in
+#. Polish plural, as "dane satelitarne")
 #: openexpress/gui/words.py
 #, python-brace-format
-msgid "when on, each sync updates it"
-msgstr "lorsqu’elles sont activées, chaque synchronisation les met à jour"
+msgid "when on, updated by each sync or on demand"
+msgstr ""
+"lorsqu’elles sont activées, mises à jour à chaque synchronisation ou à la "
+"demande"
 
 #. TRANSLATORS: in the subtitle of the row Satellite Data: when the last sync wrote them,
 #. e.g. "updated yesterday, 20:39"
@@ -12826,7 +12830,16 @@ msgctxt "satellite data"
 msgid "written by openExpress {when}"
 msgstr "écrites par openExpress {when}"
 
-#. TRANSLATORS: in the subtitle of the row Satellite Data: on, not written yet
+#. TRANSLATORS: in the subtitle of the row Satellite Data: on, not written yet; the button
+#. beside it, an icon in the same row, updates them now (in Polish plural, as "dane
+#. satelitarne")
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "the next sync or the button beside it updates it"
+msgstr "la prochaine synchronisation ou le bouton à côté les met à jour"
+
+#. TRANSLATORS: in `openexpress status`, after "on": the satellite data is on, not written
+#. yet
 #: openexpress/gui/words.py
 #, python-brace-format
 msgid "the next sync updates it"

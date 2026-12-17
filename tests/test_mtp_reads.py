@@ -10,7 +10,18 @@ import time
 
 import pytest
 from fakes import STALLED, in_language
-from gio_fake import MTIME, GioOf, GioOp, GvfsDevice, MtpFiles, Volume, in_a_worker, settle
+from gio_fake import (
+    MTIME,
+    GioOf,
+    GioOp,
+    GvfsDevice,
+    MtpFiles,
+    NoAnswers,
+    SlowListings,
+    Volume,
+    in_a_worker,
+    settle,
+)
 
 from openexpress.device import storage
 
@@ -493,6 +504,113 @@ def test_a_new_storage_of_the_same_device_reads_as_usual(device, fast):
     again = gio_storage.GioStorage(URI + "Internal")
     again.root = files.file()
     assert len(run_in("worker", lambda: again._list("GARMIN/Activity"))) == 3
+
+
+# --- a slow device that answers another reading ----------------------------------------------
+
+SLOW = 0.6  # the limit of these tests, long enough for answers in time on a busy computer
+FENIX = gio_storage.GarminUsb("51b4", 3, 14)
+
+
+@pytest.fixture
+def two_readings(device, monkeypatch):
+    """read(plan, *works, usbs=None): each of `works` in a thread of its own, as the window reads a
+    device just opened, all begun before the next one; `usbs`: a storage for each, at its place
+    on USB, else one storage for all. Returns what each thread said and how long all took."""
+    monkeypatch.setattr(gio_storage, "STALL_S", SLOW)
+    monkeypatch.setattr(gio_storage, "CANCEL_WAIT_S", GRACE)
+
+    def read(plan, *works, usbs=None):
+        st, files = device({**activities(3), "GARMIN/x.fit": a_file(10)})
+        files.plan = plan
+        storages = [st] * len(works)
+        if usbs is not None:
+            storages = []
+            for usb in usbs:
+                one = gio_storage.GioStorage(URI + "Internal")
+                one.root, one.usb = files.file(), usb
+                storages.append(one)
+        started = time.monotonic()
+        threads = []
+        for work, one in zip(works, storages, strict=True):
+            asked = len(files.calls)
+            threads.append(in_a_worker(lambda work=work, one=one: work(one)))
+            while len(files.calls) == asked and time.monotonic() - started < 5:
+                time.sleep(0.001)
+        settle(*(t for t, _said in threads))
+        assert not any(t.is_alive() for t, _said in threads), "a read never ended"
+        return [said for _t, said in threads], time.monotonic() - started
+
+    return read
+
+
+def folders(st):
+    return [len(st._list("GARMIN/Activity")) for _ in range(3)]
+
+
+OTHER_STEPS = {
+    "a listing": (lambda st: len(st._list("GARMIN/Activity")), 3),
+    "a query": (lambda st: st.info("GARMIN/x.fit").size, 10),
+    "a read": (lambda st: len(st._read("GARMIN/x.fit")), 10),
+}
+
+
+@pytest.mark.parametrize("step", OTHER_STEPS)
+@pytest.mark.parametrize("usbs", [None, (FENIX, FENIX)], ids=["one storage", "two storages"])
+def test_a_step_that_waits_while_the_device_answers_another_reading_is_no_stall(
+        two_readings, step, usbs):
+    """A watch that takes long to list a folder, asked by two works at once: the step of one
+    waits longer than the limit, while the other gets its answers one after another."""
+    work, value = OTHER_STEPS[step]
+    (first, second), took = two_readings(SlowListings(SLOW * 0.4), folders, work, usbs=usbs)
+    assert first.get("value") == [3, 3, 3], first
+    assert second.get("value") == value, second
+    assert took > SLOW * 1.2  # the step did wait longer than the limit
+
+
+def test_an_answer_of_another_device_does_not_count(two_readings):
+    """Two devices: the one whose step gets no answer stopped responding, whatever the other
+    one answers meanwhile."""
+    edge = gio_storage.GarminUsb("4e86", 3, 20)
+    (first, second), _took = two_readings(SlowListings(SLOW * 0.4), folders, folders,
+                                          usbs=(FENIX, edge))
+    assert first.get("value") == [3, 3, 3], first
+    assert isinstance(second.get("error"), storage.DeviceNotResponding), second
+
+
+def test_a_device_that_answers_nobody_stopped_responding_for_every_reading(two_readings):
+    """Two works at once and no answer to either: both end at the limit, as one alone does."""
+    said, took = two_readings(NoAnswers(), folders, OTHER_STEPS["a query"][0])
+    assert [type(s.get("error")) for s in said] == [storage.DeviceNotResponding] * 2
+    assert SLOW - 0.05 <= took < SLOW + GRACE + 1
+
+
+def test_a_device_that_stops_after_an_answer_is_told_the_limit_after_it(two_readings, caplog):
+    """The limit counts from the last answer to any step, and the log says when it came: after
+    this step began."""
+    class OneAnswer(NoAnswers):
+        def get(self, key):
+            if key == ("query", 1):
+                return GioOp("before", delay_s=SLOW * 0.5)
+            return super().get(key)
+
+    ended = []
+
+    def listing(st):
+        try:
+            return st._list("GARMIN/Activity")
+        finally:
+            ended.append(time.monotonic())
+
+    started = time.monotonic()
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        (first, second), _took = two_readings(OneAnswer(), listing,
+                                              lambda st: st.info("GARMIN/x.fit").size)
+    assert second.get("value") == 10
+    assert isinstance(first.get("error"), storage.DeviceNotResponding), first
+    assert SLOW * 1.5 - 0.05 <= ended[0] - started < SLOW * 1.5 + GRACE + 1
+    (said,) = [line for line in logged(caplog) if "stopped responding;" in line]
+    assert re.search(r"its last answer: 0\.[2-9] s after the beginning of this step; ", said), said
 
 
 # --- the log ---------------------------------------------------------------------------------
