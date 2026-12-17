@@ -808,9 +808,15 @@ class Section:
                           "It will be detected automatically."))
         self._empty_notice = None
         self.loading = Adw.StatusPage(title=loading_text)
-        # While it reads: the timer of _busy_look and how many of its looks found the device busy.
+        # While it reads: the timer of _busy_look and how many of its looks found the device busy;
+        # the words of a busy device, a caption under the title as the window's other captions
+        # (the page's description would be body text, as large as a title of a reading).
         self._busy_timer = 0
         self._busy_looks = 0
+        self.busy_words = Gtk.Label(label=device_busy_text(), wrap=True,
+                                    justify=Gtk.Justification.CENTER,
+                                    css_classes=["dim-label", "caption"], visible=False)
+        self.loading.set_child(self.busy_words)
         if hasattr(Adw, "SpinnerPaintable"):
             self.loading.set_paintable(Adw.SpinnerPaintable.new(self.loading))
         self.error = Adw.StatusPage(icon_name="dialog-warning-symbolic")
@@ -872,9 +878,9 @@ class Section:
             return False
         if device_busy(win):
             self._busy_looks += 1
-            if self._busy_looks >= BUSY_SAID_AFTER and not self.loading.get_description():
-                # The description is markup: words with "<" or "&" would leave it empty.
-                self.loading.set_description(GLib.markup_escape_text(device_busy_text()))
+            if self._busy_looks >= BUSY_SAID_AFTER and not self.busy_words.get_visible():
+                self.busy_words.set_label(device_busy_text())  # in the language of now
+                self.busy_words.set_visible(True)
                 log.info("%s: the device is busy, said under the title of the reading", self.key)
         return True
 
@@ -882,8 +888,8 @@ class Section:
         if self._busy_timer:
             GLib.source_remove(self._busy_timer)
             self._busy_timer = 0
-        if self.loading.get_description():
-            self.loading.set_description(None)
+        if self.busy_words.get_visible():
+            self.busy_words.set_visible(False)
 
     def show_info(self, text: str, child: Gtk.Widget | None = None) -> None:
         """A page whose device has none of what it shows, or that needs a step first (signing
