@@ -2664,7 +2664,7 @@ def cmd_maps(args) -> int:
                          size=human_size(m.write_size), needed=human_size(need),
                          free=human_size(free)))
         for f in mp.write_order(m):
-            print(f"  + {f.device_path}  {human_size(f.size)}")
+            print(f"  + {mp.written_as(m, f)}  {human_size(f.size)}")
         sizes = m.device_sizes or {}
         for p in mp.on_the_device(m, removing) if hidden else removing:
             # In a folder the device hides, with the size its own session read there.
@@ -2695,8 +2695,8 @@ def cmd_maps(args) -> int:
             if largest is not None:
                 # TRANSLATORS: `openexpress maps install … --hidden-folder-trial`, a dry run:
                 # the largest file of the map and its size
-                print(_("Largest file: {path}, {size}").format(path=largest.device_path,
-                                                               size=human_size(largest.size)))
+                print(_("Largest file: {path}, {size}").format(
+                    path=mp.written_as(m, largest), size=human_size(largest.size)))
             print(_("Dry run: nothing was downloaded and nothing on the device was changed. "
                     "Add --apply."))
             continue
@@ -2730,7 +2730,8 @@ def cmd_maps(args) -> int:
         print(ngettext("Wrote {count} map file.", "Wrote {count} map files.",
                        len(rep.written)).format(count=len(rep.written)))
         # TRANSLATORS: openexpress maps install, after the map's files: how many unlock files
-        # (.gma) were written; a label and a number, so that no plural form is needed
+        # were written, one for each file's unlock and one for each file a code unlocks; a label
+        # and a number, so that no plural form is needed
         print(_("Unlock files written: {count}").format(count=len(rep.unlocks)))
         print(_("The map will be loaded after the device is unplugged."))
     return code

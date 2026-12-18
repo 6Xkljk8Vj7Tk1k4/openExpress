@@ -1,10 +1,12 @@
 """Which map service Garmin serves a device through (mapUpdateType of unit-info): the
 universal one, which is the only one asked, serves a device filed as Universal, or as
-UniversalDetect while it declares the data type PreProgrammedNamedMaps. A device served
-another way (Gemini, LegacyRmu, Unknown, none given) gets "not supported yet" and no map
-check, unless every data type it declares in its GarminDevice.xml is known to be no maps: then
-it has none (a Venu 2, a Varia). A data type not known may be maps under another name, so in
-doubt it is "not supported yet". All data here is made up."""
+UniversalDetect while it declares a family of preprogrammed maps the universal service updates:
+PreProgrammedNamedMaps (the current devices) or PreProgrammedMaps and its numbered regional
+variants (the older ones, such as the fēnix 6 Pro Solar). A device served another way (Gemini,
+LegacyRmu, Unknown, none given) gets "not supported yet" and no map check, unless every data
+type it declares in its GarminDevice.xml is known to be no maps: then it has none (a Venu 2, a
+Varia). A data type not known may be maps under another name, so in doubt it is "not supported
+yet". All data here is made up."""
 import logging
 from datetime import timedelta
 from pathlib import Path
@@ -71,6 +73,14 @@ def _route_lines(caplog):
     ({"mapupdatetype": "Universal"}, (), "universal"),
     ({"mapupdatetype": "Universal"}, (PPNM,), "universal"),
     ({"mapupdatetype": "UniversalDetect"}, (PPNM,), "universal"),  # the fēnix 8, the Edge 1050
+    # the older PreProgrammedMaps family, as the fēnix 6 Pro Solar declares it
+    ({"mapupdatetype": "UniversalDetect"}, ("PreProgrammedMaps",), "universal"),
+    # and its numbered regional variants
+    ({"mapupdatetype": "UniversalDetect"}, ("PreProgrammedMaps4",), "universal"),
+    ({"mapupdatetype": "UniversalDetect"}, ("PreProgrammedMapsOther",), "unsupported"),
+    ({"mapupdatetype": "UniversalDetect"}, ("PreProgrammedNamedMapsOther",), "unsupported"),
+    ({"mapupdatetype": "UniversalDetect"}, ("preprogrammedMAPS12",), "universal"),
+    ({"mapupdatetype": "Universal"}, ("PreProgrammedMaps",), "universal"),
     ({"mapupdatetype": "UniversalDetect"}, (), "none"),            # a Varia
     ({"mapupdatetype": "UniversalDetect"}, ("FIT_TYPE_4",), "none"),  # a Venu 2
     ({"mapupdatetype": "UniversalDetect"}, ("NMaps",), "unsupported"),
@@ -114,6 +124,41 @@ def test_only_a_device_the_universal_service_serves_is_asked_for_its_maps(
     assert ("the universal map service's answer" in line) is universal
     assert ("the device declares no maps" in line) is (outcome == "none")
     assert PART in line and str(UNIT) not in caplog.text
+
+
+# The map data types the fēnix 6S Pro Solar (006-B3288-00, software 28.02) declares: the older
+# "PreProgrammedMaps" family and its numbered regional variants, beside the base, supplemental
+# and TopoActive types. It does not declare PreProgrammedNamedMaps, which the current devices
+# (the fēnix 8, the Edge 1050) declare, and so was told "not supported yet" although Garmin
+# files it UniversalDetect and its universal map service answers with a catalog.
+F6_MAP_DATATYPES = (
+    "CustomMaps", "BirdsEye", "NMaps", "BaseMaps", "PreProgrammedMaps",
+    "PreProgrammedMaps1", "PreProgrammedMaps2", "PreProgrammedMaps3", "PreProgrammedMaps4",
+    "PreProgrammedMaps5", "PreProgrammedMaps6", "PreProgrammedMaps7", "SupplementalMaps",
+    "TopoActiveDEM", "NamedTrails", "ApproachDEM", "PreProgrammedRDA", "CustomPOI",
+)
+
+
+def test_the_fenix_6s_pro_solar_is_served_by_the_universal_map_service():
+    """Regression: the fēnix 6S Pro Solar declares the older PreProgrammedMaps family, not
+    PreProgrammedNamedMaps, and was told "not supported yet" although Garmin serves it. It is
+    asked for its maps now, as a current UniversalDetect device is."""
+    client = Client({"mapupdatetype": "UniversalDetect"})
+    assert maps.check(client, device(*F6_MAP_DATATYPES)) == ([], 0)
+    assert client.asked == [("unit-info", UNIT, PART), ("universal",)]
+
+
+def test_a_device_declaring_no_preprogrammed_family_is_not_served():
+    """The negative case: a UniversalDetect device that declares map types under other names
+    (base, supplemental, TopoActive, BirdsEye, its own maps) but no PreProgrammed* family is
+    served another way, so the universal service is not asked and it is "not supported yet"."""
+    client = Client({"mapupdatetype": "UniversalDetect"})
+    with pytest.raises(maps.MapsNotSupported) as refused:
+        maps.check(client, device("BaseMaps", "SupplementalMaps", "TopoActiveDEM",
+                                  "BirdsEye", "CustomMaps", "CustomPOI"))
+    assert str(refused.value) == REFUSAL
+    assert not isinstance(refused.value, maps.DeviceHasNoMaps)
+    assert client.asked == [("unit-info", UNIT, PART)]
 
 
 def test_a_failed_unit_info_is_a_failed_map_check_not_a_guess():

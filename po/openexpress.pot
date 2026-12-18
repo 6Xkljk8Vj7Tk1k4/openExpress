@@ -3002,7 +3002,8 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: openexpress maps install, after the map's files: how many unlock files
-#. (.gma) were written; a label and a number, so that no plural form is needed
+#. were written, one for each file's unlock and one for each file a code unlocks; a label
+#. and a number, so that no plural form is needed
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Unlock files written: {count}"
@@ -12409,6 +12410,11 @@ msgstr ""
 
 #: openexpress/maps.py
 #, python-brace-format
+msgid "Cannot be installed: two map files would use the same path"
+msgstr ""
+
+#: openexpress/maps.py
+#, python-brace-format
 msgid ""
 "Cannot be installed: the server gave an invalid checksum for one of its files"
 msgstr ""
@@ -12441,6 +12447,13 @@ msgstr ""
 msgid ""
 "Map “{name}” cannot be installed: Garmin does not offer it in your account's "
 "country ({country})."
+msgstr ""
+
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Map “{name}” cannot be installed: two files would use the same path on the "
+"device."
 msgstr ""
 
 #: openexpress/maps.py

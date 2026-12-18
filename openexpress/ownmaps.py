@@ -144,12 +144,13 @@ def _map_folder(device: GarminDevice, storage: Storage) -> str:
 
 
 def garmin_paths(garmin_maps: list) -> set[str]:
-    """Every file Garmin's server names for the device's maps, installed or not (casefolded):
-    the files of a map and those a newer version of it removes."""
+    """Reserve both the catalog names and the actual destinations of Garmin's maps."""
     listed: set[str] = set()
     for m in garmin_maps:
         listed.update(f.device_path.casefold() for f in m.files)
         listed.update(p.casefold() for p in m.files_to_remove)
+        if targets := getattr(m, "install_paths", None):
+            listed.update(p.casefold() for p in targets.values())
     return listed
 
 

@@ -27,7 +27,8 @@ def test_the_fields_on_disk_are_those_the_program_reads():
     """A key read by maps.py or updates.py and missing from its list would be lost for a
     command that takes the answer from disk: the lists follow the code."""
     not_of_the_answer = {
-        "maps.py": {"gma", "unlocks", "mapupdatetype"},  # the activation's, unit-info's
+        # the activation's (its answer is never kept: it holds the unlock data), unit-info's
+        "maps.py": {"gma", "unlocks", "codes", "code", "partnumbers", "mapupdatetype"},
         # a filter of the request, unit-info's; what md5-on-device.json keeps of a write
         "updates.py": {"all", "segmenttype", "size", "mtime"},
     }
