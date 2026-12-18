@@ -446,14 +446,13 @@ def device_busy(usb) -> bool:
             _busy_reference.pop(place, None)
             return False
         if reference is None or now - reference[1] > 3 * BUSY_VERDICT_S or now < reference[1]:
-            moving, per_s = False, 0.0
-            _busy_reference[place] = count, now, moving
-        elif now - reference[1] >= BUSY_VERDICT_S:
-            per_s = (count - reference[0]) / (now - reference[1])
-            moving = per_s >= MOVING_PER_S
-            _busy_reference[place] = count, now, moving
-        else:
+            _busy_reference[place] = count, now, False
+            return False  # only the count taken: no verdict to log
+        if now - reference[1] < BUSY_VERDICT_S:
             return reference[2]
+        per_s = (count - reference[0]) / (now - reference[1])
+        moving = per_s >= MOVING_PER_S
+        _busy_reference[place] = count, now, moving
         if moving != _busy_said.get(place, False):
             _busy_said[place] = moving
             if moving:
