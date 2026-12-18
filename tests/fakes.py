@@ -1132,7 +1132,7 @@ def page_window(key):
         win._action_buttons = still_in_window(win._action_buttons)
 
     win = window(session=types.SimpleNamespace(), sections={key: section},
-                 busy=False, _action_buttons=[], _retry_sources={},
+                 busy=False, _action_buttons=[], _page_queue={},
                  run_task=run_task, set_busy=set_busy, toplevel=toplevel)
     for name in ("_load", "_button", "_trash"):
         setattr(win, name, types.MethodType(getattr(MainWindow, name), win))

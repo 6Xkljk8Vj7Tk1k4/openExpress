@@ -1694,10 +1694,8 @@ def test_the_page_chosen_during_another_task_shows_what_needs_no_device(clock, m
     device, under a banner that says what waits, and asks the device nothing; once the task ends, the
     page is read in full, without the banner."""
     import threading
-    import time
 
     from fakes import page_window
-    from gi.repository import GLib
 
     from openexpress.gui.app import MainWindow
 
@@ -1724,11 +1722,9 @@ def test_the_page_chosen_during_another_task_shows_what_needs_no_device(clock, m
     assert section.banner.get_title() == ("Another task is running\u00a0– free up space or "
                                           "copy diagnostic files when it ends")
 
-    win.busy = False  # the task ended
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and not planned:
-        GLib.main_context_default().iteration(False)
-        time.sleep(0.01)
+    win.busy = False  # the task ended: the pages waiting are read, as run_task's end does
+    win.pages = types.SimpleNamespace(get_visible_child_name=lambda: "status")
+    MainWindow.read_next_page(win)
     assert planned == [1] and len(win.run_task.calls) == 1
     assert "Free Up Space" in [g.get_title() for g in section.groups]
     assert not section.banner.get_revealed()

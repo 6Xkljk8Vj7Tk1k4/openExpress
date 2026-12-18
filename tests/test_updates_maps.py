@@ -1198,7 +1198,7 @@ def _refresh_window(page, device_root, maps_answers=(), updates_answers=()):
         session=session, sections={k: Section() for k in ("watch", "updates", "maps", "apps",
                                                            "music")},
         pages=types.SimpleNamespace(get_visible_child_name=lambda: page),
-        busy=False, _action_buttons=[], _retry_sources={}, shown=[],
+        busy=False, _action_buttons=[], _page_queue={}, shown=[],
         map_state=None, map_update_count=0, _map_check_session=None, map_row=Row(),
         update_state=None, update_count=0, _update_check_session=None, update_row=Row(),
         software_label=types.SimpleNamespace(set_label=lambda text: None),

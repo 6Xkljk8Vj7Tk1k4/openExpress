@@ -67,7 +67,7 @@ def _window(sections):
 
     win = stand_in(
         sections=sections, session=types.SimpleNamespace(mass_storage=False), busy=False,
-        _retry_sources={}, _action_buttons=[],
+        _page_queue={}, _action_buttons=[],
         run_task=RunNow())
     for name in ("load_updates", "load_maps", "load_music", "load_activities"):
         setattr(win, name, lambda: pytest.fail("another page"))

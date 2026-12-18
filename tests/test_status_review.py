@@ -997,6 +997,19 @@ def over_gvfs(review, monkeypatch, tmp_path):
         monkeypatch.setattr(gio_storage, "usb_requests", requests or (lambda usb: None))
         r.win.refresh_device()
         wait(lambda: files.plan is plan, "the watch opened")
+
+        def again():
+            """The same watch plugged in again: a new session of it, the one the next detection
+            opens."""
+            again = session_of(root, shape)
+            again.storage = gio_storage.GioStorage("mtp://Made_Up_Device/Internal")
+            again.storage.root, again.storage.usb = files.file(), s.storage.usb
+            monkeypatch.setattr(again.client, "software_updates",
+                                lambda raw, include_reinstalls=False: {})
+            r.plugged["now"] = again
+            return again
+
+        plug_in.again = again
         return r.win, s
 
     yield plug_in
@@ -1149,9 +1162,10 @@ def _held_update_check(monkeypatch, s):
 def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gvfs, monkeypatch):
     """The Activities page, spinning since the watch was opened ten seconds before, is chosen
     while it waits behind the reading of the Updates page (not shown, so that it looks at nothing),
-    whose work waits for the server; the watch's USB requests grow. The page retries its reading, which keeps its beginning, and looks at the
-    device, each look a second on the test's clock: the words come at the first verdict (the
-    look after the one that takes the count), while it still waits."""
+    whose work waits for the server; the watch's USB requests grow. The page waits in the
+    window's queue and looks at the device, each look a second on the test's clock: the words
+    come at the first verdict (the look after the one that takes the count), while it still
+    waits."""
     from gio_fake import UsbCount
 
     from openexpress.device import gio_storage
@@ -1159,7 +1173,6 @@ def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gv
 
     now = [1000.0]
     monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
-    monkeypatch.setattr(device_page, "RETRY_MS", 10)
     monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 30)
     count = UsbCount()
 
@@ -1206,7 +1219,6 @@ def test_a_waiting_page_shown_again_has_its_words_and_the_log_says_so(over_gvfs,
     caplog.set_level(logging.INFO, logger="openexpress.gui.device_page")
     now = [1000.0]
     monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
-    monkeypatch.setattr(device_page, "RETRY_MS", 10)
     monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 30)
     count = UsbCount()
 
@@ -1240,7 +1252,7 @@ def test_a_waiting_page_shown_again_has_its_words_and_the_log_says_so(over_gvfs,
                     "maps: a reading is no longer shown"], said
 
 
-def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, monkeypatch, caplog):
+def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, caplog):
     """The Activities page is chosen, chosen away and chosen again while its reading waits for
     the watch: it is read once."""
     import logging
@@ -1248,10 +1260,7 @@ def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, monkeypatch,
 
     from gio_fake import HeldListings
 
-    from openexpress.gui import device_page
-
     caplog.set_level(logging.INFO, logger="openexpress.gui.window_tasks")
-    monkeypatch.setattr(device_page, "RETRY_MS", 10)
     released = threading.Event()
     held = HeldListings(released, holding=False)
     win, s = over_gvfs(held, None)
@@ -1263,11 +1272,82 @@ def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, monkeypatch,
     win.select_section("watch")
     win.select_section("activities")
     released.set()
-    # Read, and no retry of it pending (one would read it again).
-    wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy
-         and "activities" not in win._retry_sources, "the page read")
+    wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy,
+         "the page read")
     reads = [r for r in caplog.records if r.getMessage() == "task: MainWindow.load_activities"]
     assert len(reads) == 1, len(reads)
+
+
+def _tasks(caplog) -> list[str]:
+    """The window's tasks begun, in order, by the names the log gives them."""
+    return [r.getMessage().removeprefix("task: ") for r in caplog.records
+            if r.name == "openexpress.gui.window_tasks" and r.getMessage().startswith("task: ")]
+
+
+def _behind_the_updates(over_gvfs, monkeypatch, caplog):
+    """The made-up watch opened, then the work of the Updates page (not shown) asking the
+    server, its answer held: (win, released)."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="openexpress.gui.window_tasks")
+    win, s = over_gvfs({}, None)
+    wait(lambda: not win.busy and win.session is s, "the opening")
+    asked, released = _held_update_check(monkeypatch, s)
+    win.load_section("updates")
+    wait(asked.is_set, "the work of the Updates page asking the server")
+    return win, released
+
+
+def test_after_a_work_the_page_on_the_screen_is_read_first(over_gvfs, monkeypatch, caplog):
+    """Activities, then Maps are chosen while the Updates page's work waits for the server:
+    once it ends, Maps, on the screen, is read first, then Activities, which waited longer."""
+    win, released = _behind_the_updates(over_gvfs, monkeypatch, caplog)
+    win.select_section("activities")
+    win.select_section("maps")
+    released.set()
+    wait(lambda: {"MainWindow.load_maps", "MainWindow.load_activities"} <= set(_tasks(caplog))
+         and not win.busy, "both pages read")
+    tasks = _tasks(caplog)
+    assert tasks[tasks.index("MainWindow.load_updates") + 1:] == [
+        "MainWindow.load_maps", "MainWindow.load_activities"], tasks
+
+
+def test_the_status_page_waits_in_the_same_queue(over_gvfs, monkeypatch, caplog):
+    """Activities, then Device Status are chosen while the Updates page's work waits for the
+    server: once it ends, Device Status, on the screen, is read in full first, then Activities,
+    which waited longer."""
+    win, released = _behind_the_updates(over_gvfs, monkeypatch, caplog)
+    win.select_section("activities")
+    win.select_section("status")
+    released.set()
+    wait(lambda: {"MainWindow.load_activities", "MainWindow.load_status"} <= set(_tasks(caplog))
+         and not win.busy, "both pages read")
+    tasks = _tasks(caplog)
+    assert tasks[tasks.index("MainWindow.load_updates") + 1:] == [
+        "MainWindow.load_status", "MainWindow.load_activities"], tasks
+
+
+def test_a_page_that_waited_is_not_read_for_the_watch_plugged_in_again(over_gvfs, monkeypatch,
+                                                                       caplog):
+    """Activities, then Maps are chosen while the Updates page's work waits for the server, and
+    the watch is plugged in again meanwhile: once the work ends, it is detected and opened anew
+    and Maps, on the screen, is read for it; Activities, which waited, is read only once it is
+    chosen again."""
+    win, released = _behind_the_updates(over_gvfs, monkeypatch, caplog)
+    win.select_section("activities")
+    win.select_section("maps")
+    over_gvfs.again()
+    win.refresh_device()  # as the detection does when the watch comes back
+    released.set()
+    wait(lambda: _tasks(caplog).count("MainWindow.refresh_device") == 2,
+         "the device detected anew")
+    wait(lambda: "MainWindow.load_maps" in _tasks(caplog) and not win.busy, "Maps read")
+    win.select_section("activities")
+    wait(lambda: "MainWindow.load_activities" in _tasks(caplog) and not win.busy,
+         "Activities read")
+    tasks = _tasks(caplog)
+    after = tasks[len(tasks) - 1 - tasks[::-1].index("MainWindow.refresh_device") + 1:]
+    assert after == ["MainWindow.load_maps", "MainWindow.load_activities"], tasks
 
 
 # --- an offer whose file is on the device while the device does not list its component --------

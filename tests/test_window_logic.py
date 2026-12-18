@@ -24,7 +24,7 @@ class _Sec:
 def _fake_window(session):
 
     win = stand_in(session=session, busy=False, sections={"maps": _Sec()},
-                   _retry_sources={}, tasks=[])
+                   _page_queue={}, tasks=[])
     win.run_task = (lambda title, work, done, failed, device=True, in_page=False:
                     win.tasks.append((done, failed)))
     window_methods(win, ["_load"])
@@ -45,27 +45,12 @@ def test_section_load_ignores_results_for_a_disconnected_watch():
     assert shown == []
 
 
-def test_section_load_keeps_one_retry(monkeypatch):
-    from gi.repository import GLib
-
-    added, removed = [], []
-    monkeypatch.setattr(GLib, "timeout_add", lambda ms, cb: added.append(cb) or len(added))
-    monkeypatch.setattr(GLib, "source_remove", lambda sid: removed.append(sid))
-    win = _fake_window(session="watch-1")
-    win.busy = True
-    win._load("maps", "t", lambda: 1, lambda r: None)
-    win._load("maps", "t", lambda: 1, lambda r: None)
-    assert removed == [1] and win._retry_sources == {"maps": 2}
-    win.session = None
-    assert added[-1]() is False and win.tasks == []
-
-
 def test_pending_refresh_runs_when_idle():
     from openexpress.gui.app import MainWindow
 
     calls = []
     win = stand_in(_refresh_pending=True, busy=True,
-                   refresh_device=lambda: calls.append(1))
+                   refresh_device=lambda: calls.append(1), read_next_page=lambda: None)
     MainWindow._run_pending_refresh(win)
     assert calls == [] and win._refresh_pending
     win.busy = False

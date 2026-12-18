@@ -773,7 +773,6 @@ def show_not_for_mass_storage(sec) -> None:
 # device_busy_text go under its title while the device is busy.
 BUSY_LOOK_MS = 1000
 BUSY_SAID_AFTER_S = 5.0
-RETRY_MS = 700  # how soon a page waiting for another task tries to read again
 
 
 def device_busy(win) -> bool:
@@ -869,8 +868,8 @@ class Section:
             self._busy_end()  # the words go before what the reading gave is shown
         self.stack.set_visible_child_name(name)
         if name == "loading":
-            # A reading tried again (the page waits for another task) goes on spinning: its
-            # beginning and its looks stay.
+            # A page read once its turn comes (it waited for another task) goes on spinning:
+            # its beginning and its looks stay.
             if self._reading_began is None:
                 self._reading_began = gio_storage._clock()
             if not self._busy_timer:
@@ -1193,9 +1192,6 @@ class DevicePage:
         sess = self.session
         if quiet is None:
             quiet = sec.loaded and sec.read_quietly
-        source = self._retry_sources.pop(key, None)
-        if source is not None:
-            GLib.source_remove(source)
         if sess is None:
             return
         if not quiet:
@@ -1231,17 +1227,29 @@ class DevicePage:
         if self.busy:
             if self._page_reading == key:
                 return  # its own reading is the task under way, and shows what it reads
-            # Another task runs; try again shortly so the page does not stay empty.
-            def retry():
-                self._retry_sources.pop(key, None)
-                if self.session is sess:
-                    self._load(key, title, work, show, device, on_error, quiet)
-                return False
-
-            self._retry_sources[key] = GLib.timeout_add(RETRY_MS, retry)
+            # Read once its turn comes (read_next_page); chosen again, it keeps its place.
+            self._page_queue[key] = (
+                lambda: self._load(key, title, work, show, device, on_error, quiet)
+                if self.session is sess else None)
             return
+        self._page_queue.pop(key, None)
         self._page_reading = key
         self.run_task(title, work, done, failed, device=device, in_page=True)
+
+    def read_next_page(self) -> None:
+        """Once the window's task has ended and what waited for it has run
+        (_run_pending_refresh): the pages waiting, one task at a time, the one on the screen
+        first, else the one that has waited longest. One that starts no task (Device Status off
+        the screen, a device gone) gives its turn to the next. While a question is open: after
+        its answer."""
+        if asking(self):
+            if self._page_queue:
+                wait_for_the_question(self, "pages", self.read_next_page, "the pages waiting")
+            return
+        while self._page_queue and not self.busy:
+            shown = self.pages.get_visible_child_name()
+            key = shown if shown in self._page_queue else next(iter(self._page_queue))
+            self._page_queue.pop(key)()
 
     # --- overview ---------------------------------------------------------------------
 

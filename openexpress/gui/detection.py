@@ -429,12 +429,14 @@ class DeviceDetection:
     # --- the refresh that waited for a task ---------------------------------------
 
     def _run_pending_refresh(self) -> None:
-        """What waited for the running task: one detection or reading of the list; when a
-        question opened as the task ended (asking), after its answer instead."""
+        """What waited for the running task: one detection or reading of the list, then the
+        pages waiting (read_next_page); when a question opened as the task ended (asking),
+        after its answer instead."""
         if asking(self):
             if self._refresh_pending or self._detect_after_task or self._reread_pending:
                 wait_for_the_question(self, "detection", lambda: self._run_pending_refresh(),
                                       "device detection")
+            self.read_next_page()
             return
         if self._refresh_pending and not self.busy:
             self._refresh_pending = False
@@ -444,6 +446,7 @@ class DeviceDetection:
         elif self._reread_pending and not self.busy:
             self._reread_pending = False
             self._reread_connected()
+        self.read_next_page()
 
     # --- device ----------------------------------------------------------------------
 
