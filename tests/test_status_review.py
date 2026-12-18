@@ -1135,6 +1135,52 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     assert seen[-1] == ("content", ""), seen  # never the page read with them
 
 
+def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gvfs, monkeypatch):
+    """Another program keeps the watch busy. The Updates page is chosen: its work asks the
+    server, which answers only when the test lets it (no step of ours waits on the device
+    meanwhile); the Activities page, not read yet and chosen then, waits behind that work. Its reading spins and the count of
+    the watch's USB requests grows; the test's clock gives each look of the page a second. The
+    words are under its title once it has spun five seconds, though no step of ours waits on the
+    device."""
+    import threading
+
+    from gio_fake import UsbCount
+
+    from openexpress.device import gio_storage
+    from openexpress.gui import device_page
+
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 10**8, raising=False)  # the test looks
+    now = [1000.0]
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
+    win, s = over_gvfs({}, UsbCount())
+    sec = win.sections["activities"]
+    wait(lambda: not win.busy and win.session is s, "the opening")
+    asked, released = threading.Event(), threading.Event()
+
+    def held(raw, include_reinstalls=False):
+        asked.set()
+        released.wait(60)
+        return {}
+
+    monkeypatch.setattr(s.client, "software_updates", held)
+    win.select_section("updates")
+    wait(asked.is_set, "the work of the Updates page asking the server")
+    win.select_section("activities")
+    wait(lambda: sec.stack.get_visible_child_name() == "loading" and sec.stack.get_mapped(),
+         "the Activities page waiting on the screen")
+    said = []
+    for _look in range(6):
+        now[0] += 1.0
+        sec._busy_look()
+        said.append(busy_words(sec))
+    still_waiting = sec.stack.get_visible_child_name() == "loading"
+    released.set()
+    wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy,
+         "the page read again")
+    assert still_waiting  # the page waited behind the other work all the looks long
+    assert said[:4] == [""] * 4 and said[5] == BUSY, said
+
+
 # --- an offer whose file is on the device while the device does not list its component --------
 
 SID_ON_DEVICE = b"a newer map support file, " * 400
