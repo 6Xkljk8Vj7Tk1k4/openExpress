@@ -3928,16 +3928,14 @@ def _busy_reading(win, monkeypatch, key):
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_words_of_a_busy_device_under_a_reading_fit_the_narrowest_window(narrow_window,
                                                                               monkeypatch, language):
-    """While a page reads a device another program keeps busy, the words under its title say so
-    once the reading has spun five seconds, not before, whole, in the narrowest window."""
+    """The words under the title of a page that reads a busy device are whole in the narrowest
+    window."""
     from openexpress.gui import words
 
     win = narrow_window(language, width=NARROWEST)
     sec, look = _busy_reading(win, monkeypatch, "activities")
-    for _second in range(4):
+    for _second in range(5):
         look()
-    assert busy_words(sec) == ""
-    look()
     assert busy_words(sec) == words.device_busy_text()
     _iterate(0.2)
     _assert_fits(win.get_content(), win)

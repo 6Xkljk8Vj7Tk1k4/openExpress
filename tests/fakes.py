@@ -869,18 +869,8 @@ def busy_words(section) -> str:
     from openexpress.gui.words import device_busy_text
 
     said = device_busy_text()
-
-    def shown(widget) -> bool:
-        if isinstance(widget, Gtk.Label) and widget.get_label() == said and widget.is_visible():
-            return True
-        child = widget.get_first_child()
-        while child is not None:
-            if shown(child):
-                return True
-            child = child.get_next_sibling()
-        return False
-
-    return said if shown(section.loading) else ""
+    return said if any(isinstance(w, Gtk.Label) and w.get_label() == said and w.is_visible()
+                       for w in descendants(section.loading)) else ""
 
 
 def window_picture(win, path) -> None:
