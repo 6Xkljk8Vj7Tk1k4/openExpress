@@ -769,9 +769,10 @@ def show_not_for_mass_storage(sec) -> None:
 
 
 # While a page reads the device: how often the device is looked at (gio_storage.device_busy), and
-# after how many looks that found it busy the words of device_busy_text go under the title (5 s).
+# how long a reading spins, from its beginning (in the window's queue too), before the words of
+# device_busy_text go under its title while the device is busy.
 BUSY_LOOK_MS = 1000
-BUSY_SAID_AFTER = 5
+BUSY_SAID_AFTER_S = 5.0
 
 
 def device_busy(win) -> bool:
@@ -785,6 +786,12 @@ def _reading_shown(section, stack) -> None:
     if (section is not None and stack.get_visible_child_name() == "loading"
             and not section._busy_timer):
         section._busy_begin()
+
+
+def _reading_hidden(section, stack) -> None:
+    """The page of `section` no longer on the screen: nobody looks at the device for it."""
+    if section is not None:
+        section._busy_stop()
 
 
 class Section:
@@ -808,11 +815,13 @@ class Section:
                           "It will be detected automatically."))
         self._empty_notice = None
         self.loading = Adw.StatusPage(title=loading_text)
-        # While it reads: the timer of _busy_look and how many of its looks found the device busy;
-        # the words of a busy device, a caption under the title as the window's other captions
-        # (the page's description would be body text, as large as a title of a reading).
+        # While it reads: when its reading began (gio_storage._clock), the timer of _busy_look,
+        # whether the reading is on the screen (logged as it changes); the words of a busy device,
+        # a caption under the title as the window's other captions (the page's description would
+        # be body text, as large as a title of a reading).
+        self._reading_began: float | None = None
         self._busy_timer = 0
-        self._busy_looks = 0
+        self._reading_on_screen = False
         self.busy_words = Gtk.Label(label=device_busy_text(), wrap=True,
                                     justify=Gtk.Justification.CENTER,
                                     css_classes=["dim-label", "caption"], visible=False)
@@ -838,6 +847,7 @@ class Section:
         # keeps no widget of the page: the section by a weak reference, the stack from the signal.
         section = weakref.ref(self)
         self.stack.connect("map", lambda stack: _reading_shown(section(), stack))
+        self.stack.connect("unmap", lambda stack: _reading_hidden(section(), stack))
         self.groups: list[Adw.PreferencesGroup] = []
 
     def set_empty(self, title: str, description: str, busy: bool,
@@ -860,14 +870,21 @@ class Section:
             self._busy_end()  # the words go before what the reading gave is shown
         self.stack.set_visible_child_name(name)
         if name == "loading":
+            self._reading_began = gio_storage._clock()
             self._busy_begin()
 
     def _busy_begin(self) -> None:
-        """A reading begins: from now on the device is looked at every BUSY_LOOK_MS; found busy
-        BUSY_SAID_AFTER times, the words of device_busy_text go under the title of the reading,
-        until it ends (show of anything else). One place for every page that reads the device."""
-        self._busy_end()
-        self._busy_looks = 0
+        """A reading begins, or is shown again: while it is on the screen the device is looked
+        at every BUSY_LOOK_MS; once the reading has spun BUSY_SAID_AFTER_S and the device is
+        busy, the words of device_busy_text go under its title until it ends (show of anything
+        else). One place for every page that reads the device."""
+        if self._busy_timer:
+            GLib.source_remove(self._busy_timer)
+            self._busy_timer = 0
+        if not self.stack.get_mapped():
+            self._on_screen(False)
+            return  # looked at once shown (_reading_shown)
+        self._on_screen(True)
         self._busy_timer = GLib.timeout_add(BUSY_LOOK_MS, self._busy_look)
 
     def _busy_look(self) -> bool:
@@ -875,19 +892,37 @@ class Section:
         if (win is None or not self.stack.get_mapped()
                 or self.stack.get_visible_child_name() != "loading"):
             self._busy_timer = 0  # looked at again once shown (_reading_shown)
+            self._on_screen(False)
             return False
-        if device_busy(win):
-            self._busy_looks += 1
-            if self._busy_looks >= BUSY_SAID_AFTER and not self.busy_words.get_visible():
-                self.busy_words.set_label(device_busy_text())  # in the language of now
-                self.busy_words.set_visible(True)
-                log.info("%s: the device is busy, said under the title of the reading", self.key)
+        began = self._reading_began
+        if began is None:
+            began = self._reading_began = gio_storage._clock()
+        busy = device_busy(win)
+        if (busy and gio_storage._clock() - began >= BUSY_SAID_AFTER_S
+                and not self.busy_words.get_visible()):
+            self.busy_words.set_label(device_busy_text())  # in the language of now
+            self.busy_words.set_visible(True)
+            log.info("%s: the device is busy, said under the title of the reading", self.key)
         return True
 
-    def _busy_end(self) -> None:
+    def _on_screen(self, shown: bool) -> None:
+        """Whether the reading is on the screen, logged as it changes (the trials judge by it)."""
+        if shown != self._reading_on_screen:
+            self._reading_on_screen = shown
+            log.info("%s: %s", self.key,
+                     "a reading is shown" if shown else "a reading is no longer shown")
+
+    def _busy_stop(self) -> None:
+        """Nobody looks at the device for this page (it is hidden, or looks begin anew)."""
         if self._busy_timer:
             GLib.source_remove(self._busy_timer)
             self._busy_timer = 0
+        self._on_screen(False)
+
+    def _busy_end(self) -> None:
+        """The reading ended: no more looks, and its words go."""
+        self._busy_stop()
+        self._reading_began = None
         if self.busy_words.get_visible():
             self.busy_words.set_visible(False)
 

@@ -363,9 +363,6 @@ SLOW_STEP_S = 5.0  # a step answered after this long is noted in the log
 MOVING_PER_S = 5
 LOOK_AGAIN_S = 2.0
 STEP_MOST_S = 600.0
-# A step of ours waiting this long while the count grows: the device is busy (a step is usually
-# answered in a fraction of a second); the window says so under a page that reads.
-WAITING_STEP_S = 1.0
 LIST_PORTION = 100  # entries asked for at a time in a listing
 READ_CHUNK = 256 * 1024  # bytes asked for at a time when a file is read: the most gvfs reads
 
@@ -398,14 +395,14 @@ class _Attempt:
 # When each device last answered a step of a read of this process, whichever storage of it asked
 # (time.monotonic), by its place on USB.
 _last_answers: dict[tuple[int, int], float] = {}
-# The clock of the steps under way and of device_busy (time.monotonic; a test's own in tests).
+# The clock of device_busy and of the window's readings that ask it (time.monotonic; a test's own
+# in tests).
 _clock = time.monotonic
-# The steps of reads under way, by the place on USB of their device: when each began (_clock).
-_steps_under_way: dict[tuple[int, int], dict[int, float]] = {}
-_steps_lock = threading.Lock()
 # Each device's point of reference for device_busy: (its count of requests, when, the verdict then
-# given). Under _steps_lock: device_busy is asked from more than one thread.
+# given); the verdict last logged. Under _busy_lock: device_busy is asked from more than one thread.
 _busy_reference: dict[tuple[int, int], tuple[int, float, bool]] = {}
+_busy_said: dict[tuple[int, int], bool] = {}
+_busy_lock = threading.Lock()
 # A verdict on the count stands this long; asked again sooner, the same verdict is given.
 BUSY_VERDICT_S = 1.0
 
@@ -432,32 +429,38 @@ class _Motion:
 
 
 def device_busy(usb) -> bool:
-    """Whether a step of ours on the device at this place has waited WAITING_STEP_S or more while
-    its USB requests grow by MOVING_PER_S a second: the device is busy, most likely with another
-    program. The count is compared with one point of reference for the device, whoever asks: a new
-    verdict once BUSY_VERDICT_S has passed since it (the point then moves to now), the last one when
-    asked sooner, so that pages asking a moment apart get the same answer. The first time, and after
-    more than three verdicts' time without a question, it only takes the count: no."""
+    """Whether the device at this place is busy: its USB requests grow by MOVING_PER_S a second,
+    ours or another program's. The count is compared with one point of reference for the device,
+    whoever asks: a new verdict once BUSY_VERDICT_S has passed since it (the point then moves to
+    now), the last one when asked sooner, so that pages asking a moment apart get the same answer.
+    The first time, and after more than three verdicts' time without a question, it only takes
+    the count: no. A verdict that changes is logged."""
     place = usb_place(usb)
     if place is None:
         return False
     count = usb_requests(usb)
-    with _steps_lock:
+    with _busy_lock:
         now = _clock()
-        began = min(_steps_under_way.get(place, {}).values(), default=None)
         reference = _busy_reference.get(place)
         if count is None:
             _busy_reference.pop(place, None)
             return False
         if reference is None or now - reference[1] > 3 * BUSY_VERDICT_S or now < reference[1]:
-            moving = False
+            moving, per_s = False, 0.0
             _busy_reference[place] = count, now, moving
         elif now - reference[1] >= BUSY_VERDICT_S:
-            moving = count - reference[0] >= MOVING_PER_S * (now - reference[1])
+            per_s = (count - reference[0]) / (now - reference[1])
+            moving = per_s >= MOVING_PER_S
             _busy_reference[place] = count, now, moving
         else:
-            moving = reference[2]
-    return moving and began is not None and now - began >= WAITING_STEP_S
+            return reference[2]
+        if moving != _busy_said.get(place, False):
+            _busy_said[place] = moving
+            if moving:
+                log.info("device: busy, its USB requests grow (%.0f a second)", per_s)
+            else:
+                log.info("device: no longer busy, its USB requests grow %.0f a second", per_s)
+    return moving
 
 
 class GioStorage(Storage):
@@ -509,10 +512,6 @@ class GioStorage(Storage):
         self._responding()
         started = time.monotonic()
         motion = _Motion(self.usb)
-        place, me = usb_place(self.usb), object()
-        if place is not None:
-            with _steps_lock:
-                _steps_under_way.setdefault(place, {})[id(me)] = _clock()
         try:
             _wait(start, STALL_S, what, name, context=context, quiet=True,
                   answered=self._last_answer, moving=motion)
@@ -521,10 +520,6 @@ class GioStorage(Storage):
         except Exception:
             self._answered_now(name, started)  # a refusal is an answer too
             raise
-        finally:
-            if place is not None:
-                with _steps_lock:
-                    _steps_under_way.get(place, {}).pop(id(me), None)
         self._answered_now(name, started)
 
     def _stall(self, what: str, name: str, started: float,
