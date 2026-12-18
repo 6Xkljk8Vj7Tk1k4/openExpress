@@ -12,6 +12,7 @@ import logging
 import sys
 import threading
 import types
+import weakref
 from datetime import datetime
 
 import gi
@@ -38,6 +39,7 @@ from openexpress import (  # noqa: E402
 )
 from openexpress.applog import error_text  # noqa: E402
 from openexpress.connect import ApiError, NotAccountDevice, OwnershipError  # noqa: E402
+from openexpress.device import gio_storage  # noqa: E402
 from openexpress.device.gio_storage import DeviceSummary, FoundDevice  # noqa: E402
 from openexpress.device.storage import DeviceError, DeviceNotResponding  # noqa: E402
 from openexpress.gui import account_readings, activity_page, pictures, start  # noqa: E402
@@ -86,6 +88,7 @@ from openexpress.gui.window_tasks import (  # noqa: E402
 from openexpress.gui.words import (  # noqa: E402
     answer_age_text,
     checked_text,
+    device_busy_text,
     last_sync_subtitle,
     never_synced_tooltip,
     primary_device_text,
@@ -765,6 +768,33 @@ def show_not_for_mass_storage(sec) -> None:
           "music are not supported in this mode"))
 
 
+# While a page reads the device: how often the device is looked at (gio_storage.device_busy), and
+# how long a reading spins, from its beginning (in the window's queue too), before the words of
+# device_busy_text go under its title while the device is busy.
+BUSY_LOOK_MS = 1000
+BUSY_SAID_AFTER_S = 5.0
+RETRY_MS = 700  # how soon a page waiting for another task tries to read again
+
+
+def device_busy(win) -> bool:
+    """Whether the device open in `win` is busy now (gio_storage.device_busy); no: no device."""
+    storage = getattr(getattr(win, "session", None), "storage", None)
+    return gio_storage.device_busy(getattr(storage, "usb", None))
+
+
+def _reading_shown(section, stack) -> None:
+    """The page of `section` shown while it reads: the device is looked at again."""
+    if (section is not None and stack.get_visible_child_name() == "loading"
+            and not section._busy_timer):
+        section._busy_begin()
+
+
+def _reading_hidden(section) -> None:
+    """The page of `section` no longer on the screen: nobody looks at the device for it."""
+    if section is not None:
+        section._busy_stop()
+
+
 class Section:
     """One page of the window: shows a placeholder, a spinner, an error, a piece of
     information (what the device has not got) or the content, under a banner of its own when
@@ -786,6 +816,15 @@ class Section:
                           "It will be detected automatically."))
         self._empty_notice = None
         self.loading = Adw.StatusPage(title=loading_text)
+        # The words of a busy device are a caption, as the window's other captions: the page's
+        # description would be body text, as large as the title of a reading.
+        self._reading_began: float | None = None
+        self._busy_timer = 0
+        self._reading_on_screen = False
+        self.busy_words = Gtk.Label(label=device_busy_text(), wrap=True,
+                                    justify=Gtk.Justification.CENTER,
+                                    css_classes=["dim-label", "caption"], visible=False)
+        self.loading.set_child(self.busy_words)
         if hasattr(Adw, "SpinnerPaintable"):
             self.loading.set_paintable(Adw.SpinnerPaintable.new(self.loading))
         self.error = Adw.StatusPage(icon_name="dialog-warning-symbolic")
@@ -803,6 +842,11 @@ class Section:
             self.stack.add_named(widget, name)
         # Until the first detection finishes we don't know yet whether a watch is connected.
         self.stack.set_visible_child_name("loading")
+        # A reading shown again (its page chosen while it reads) is looked at again. The handler
+        # keeps no widget of the page: the section by a weak reference, the stack from the signal.
+        section = weakref.ref(self)
+        self.stack.connect("map", lambda stack: _reading_shown(section(), stack))
+        self.stack.connect("unmap", lambda _stack: _reading_hidden(section()))
         self.groups: list[Adw.PreferencesGroup] = []
 
     def set_empty(self, title: str, description: str, busy: bool,
@@ -821,7 +865,61 @@ class Section:
             self.empty.set_icon_name(icon or APP_ID)
 
     def show(self, name: str) -> None:
+        if name != "loading":
+            self._busy_end()  # the words go before what the reading gave is shown
         self.stack.set_visible_child_name(name)
+        if name == "loading":
+            # A reading tried again (the page waits for another task) goes on spinning: its
+            # beginning and its looks stay.
+            if self._reading_began is None:
+                self._reading_began = gio_storage._clock()
+            if not self._busy_timer:
+                self._busy_begin()
+
+    def _busy_begin(self) -> None:
+        """While a reading is on the screen the device is looked at every BUSY_LOOK_MS; once the
+        reading has spun BUSY_SAID_AFTER_S and the device is busy, the words of device_busy_text
+        go under its title until it ends. One place for every page that reads the device."""
+        if not self.stack.get_mapped():
+            return  # looked at once shown (_reading_shown)
+        self._on_screen(True)
+        self._busy_timer = GLib.timeout_add(BUSY_LOOK_MS, self._busy_look)
+
+    def _busy_look(self) -> bool:
+        began = self._reading_began  # None: the spinner before the first detection
+        if (began is not None and not self.busy_words.get_visible()
+                and device_busy(self.stack.get_root())
+                and gio_storage._clock() - began >= BUSY_SAID_AFTER_S):
+            self.busy_words.set_label(device_busy_text())  # in the language of now
+            self.busy_words.set_visible(True)
+            log.info("%s: the device is busy, said under the title of the reading", self.key)
+        return True
+
+    def _on_screen(self, shown: bool) -> None:
+        """Whether the reading is on the screen, logged as it changes (the trials judge by it).
+        A reading shown again keeps the words it said, so its line says they are there."""
+        if shown != self._reading_on_screen:
+            self._reading_on_screen = shown
+            if not shown:
+                log.info("%s: a reading is no longer shown", self.key)
+            elif self.busy_words.get_visible():
+                log.info("%s: a reading is shown, the busy words under its title", self.key)
+            else:
+                log.info("%s: a reading is shown", self.key)
+
+    def _busy_stop(self) -> None:
+        """Nobody looks at the device for this page: it is hidden, or its reading ended."""
+        if self._busy_timer:
+            GLib.source_remove(self._busy_timer)
+            self._busy_timer = 0
+        self._on_screen(False)
+
+    def _busy_end(self) -> None:
+        """The reading ended: no more looks, and its words go."""
+        self._busy_stop()
+        self._reading_began = None
+        if self.busy_words.get_visible():
+            self.busy_words.set_visible(False)
 
     def show_info(self, text: str, child: Gtk.Widget | None = None) -> None:
         """A page whose device has none of what it shows, or that needs a step first (signing
@@ -1104,6 +1202,7 @@ class DevicePage:
             sec.show("loading")
 
         def done(result):
+            self._page_reading = None
             if self.session is not sess:
                 return  # the watch was disconnected or replaced meanwhile
             if quiet:
@@ -1115,6 +1214,7 @@ class DevicePage:
             show_loaded(self, key, show, result)
 
         def failed(e):
+            self._page_reading = None
             if self.session is sess:
                 sec.show_error(error_text(e))
                 if on_error is not None:
@@ -1129,6 +1229,8 @@ class DevicePage:
                 if self.session is sess else None, f"{key}: the page")
             return
         if self.busy:
+            if self._page_reading == key:
+                return  # its own reading is the task under way, and shows what it reads
             # Another task runs; try again shortly so the page does not stay empty.
             def retry():
                 self._retry_sources.pop(key, None)
@@ -1136,8 +1238,9 @@ class DevicePage:
                     self._load(key, title, work, show, device, on_error, quiet)
                 return False
 
-            self._retry_sources[key] = GLib.timeout_add(700, retry)
+            self._retry_sources[key] = GLib.timeout_add(RETRY_MS, retry)
             return
+        self._page_reading = key
         self.run_task(title, work, done, failed, device=device, in_page=True)
 
     # --- overview ---------------------------------------------------------------------

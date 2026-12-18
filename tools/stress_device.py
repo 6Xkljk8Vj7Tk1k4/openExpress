@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
+import inspect
 import itertools
 import logging
 import os
@@ -283,8 +285,16 @@ def instrumented(summary: Summary, answers: list, short_timeout: float | None):
                 summary.time(step, time.monotonic() - started)
         return call
 
-    def noting_wait(start, timeout_s, what, name="operation", context=None, quiet=False,
-                    renewable=False, answered=None):
+    # Every argument goes on to gio_storage's wait as given, so that a parameter it gains needs
+    # nothing here; only the step's name is read, for the note of who took its answer.
+    real_wait = saved["_wait"]
+    wait_signature = inspect.signature(real_wait)
+
+    @functools.wraps(real_wait)
+    def noting_wait(start, *args, **kwargs):
+        bound = wait_signature.bind(start, *args, **kwargs)
+        bound.apply_defaults()
+        name = bound.arguments["name"]
         waiting = threading.current_thread().name
 
         def begin(done, cancellable, *alive):
@@ -292,8 +302,7 @@ def instrumented(summary: Summary, answers: list, short_timeout: float | None):
                 answers.append((name, waiting, threading.current_thread().name))
                 done(finish)
             start(noted, cancellable, *alive)
-        return saved["_wait"](begin, timeout_s, what, name, context=context, quiet=quiet,
-                              renewable=renewable, answered=answered)
+        return real_wait(begin, *args, **kwargs)
 
     gio_storage._unmount = timed("_unmount", "unmount")
     gio_storage._remount = timed("_remount", "mount again")

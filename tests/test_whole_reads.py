@@ -233,6 +233,37 @@ def test_a_copy_that_waits_while_the_device_answers_another_work_is_no_stall(mtp
     assert query.get("value") == [len(data)] * 8 and not st.stalled
 
 
+@pytest.fixture
+def moving(monkeypatch):
+    """The count of the made-up watch's USB requests, the test's own (gio_fake.UsbCount): growing
+    at each look; looked at for 0.2 s at the limit."""
+    from gio_fake import UsbCount
+
+    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", 0.2)
+    requests = UsbCount()
+    monkeypatch.setattr(gio_storage, "usb_requests", requests)
+    return requests
+
+
+def test_a_copy_without_progress_while_the_device_moves_is_no_stall(mtp, monkeypatch, moving):
+    """Another program's copy holds the device: our copy's first bytes come only once the count
+    of the device's requests has been looked at twice at the limit; no stall, the file whole."""
+    import threading
+
+    from gio_fake import in_a_worker, settle
+
+    monkeypatch.setattr(gio_storage, "STALL_S", 0.5)
+    files, st, data = mtp()
+    st.usb = gio_storage.GarminUsb("51b4", 3, 14)
+    files.copy_released = threading.Event()
+    worker, said = in_a_worker(lambda: whole_reads.whole_file(st, PATH, len(data), stream_of(st)))
+    assert moving.wait_looks(2)
+    files.copy_released.set()
+    settle(worker)
+    assert said.get("value") == data, said.get("error")
+    assert not st.stalled
+
+
 def test_the_log_says_the_pace_of_a_copy_without_a_name(mtp, caplog):
     caplog.set_level(logging.INFO, logger=LOGGER)
     _files, st, data = mtp()
@@ -460,6 +491,22 @@ def test_in_the_flatpak_a_copy_stalls_the_limit_after_the_last_answer_to_another
     assert isinstance(copied.get("error"), DeviceNotResponding)
     assert ended[0] >= 1.5 + 0.5 - 0.05  # five answers, then the limit
     assert gone(w.pid()) and left() == []
+
+
+def test_in_the_flatpak_a_copy_while_the_device_moves_stalls_at_the_hard_limit(
+        flatpak, monkeypatch, moving, caplog):
+    """The host's copy stops half-way while the device's requests keep growing: it goes on past
+    the limit, saying so once, and stops at STEP_MOST_S all the same."""
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    monkeypatch.setattr(gio_storage, "STEP_MOST_S", 2.0)
+    w = flatpak("stall")
+    w.st.usb = gio_storage.GarminUsb("51b4", 3, 14)
+    with pytest.raises(DeviceNotResponding):
+        whole_reads.whole_file(w.st, PATH, len(w.data), stream_of(w.st))
+    said = [r.getMessage() for r in caplog.records]
+    assert len([line for line in said if "but the device moves" in line]) == 1, said
+    assert any("the device kept moving" in line for line in said), said
+    assert w.st.stalled and gone(w.pid()) and left() == []
 
 
 def test_in_the_flatpak_a_progress_that_raises_ends_the_copy_on_the_host(flatpak):

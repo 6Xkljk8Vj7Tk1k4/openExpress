@@ -572,6 +572,15 @@ def activities_count_text(count: int, only_in_backups: int) -> str:
         _("{count} only in backups").format(count=only_in_backups) if only_in_backups else "")
 
 
+def device_busy_text() -> str:
+    """Under the title of a page whose reading has spun five seconds while the device's USB
+    requests grow. Who keeps the device busy is not said: the count does not tell."""
+    # TRANSLATORS: under "Reading Activities…" and the like, while a page reads the device and has
+    # to wait because the device is at work for something else (another program copies files to it,
+    # or a slow device); the reading goes on by itself
+    return _("The device is busy, so this takes longer.")
+
+
 def stalled_text(names: list[str | None]) -> str:
     """The banner while devices that stopped responding are still plugged in: each of them
     (in the order they stopped), named when every name is known."""

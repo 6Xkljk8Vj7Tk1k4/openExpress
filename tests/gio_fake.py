@@ -370,6 +370,9 @@ class MtpFiles:
         # first byte). A planned "never" gives neither progress nor an answer.
         self.copy_piece_delay_s = 0.0
         self.copy_fails_after: int | None = None
+        # The first piece of a copy only once this is set (None: at once): another program's work
+        # before it on the device.
+        self.copy_released: threading.Event | None = None
 
     def file(self, path=""):
         return _MtpFile(self, path)
@@ -530,7 +533,15 @@ class _MtpFile:
                 answer_as_gio(step, files.copy_piece_delay_s, context)
             return False
 
-        answer_as_gio(step, files.copy_piece_delay_s, context)
+        if files.copy_released is None:
+            answer_as_gio(step, files.copy_piece_delay_s, context)
+            return
+
+        def held():
+            files.copy_released.wait()
+            answer_as_gio(step, 0, context)
+
+        threading.Thread(target=held, daemon=True).start()
 
     enumerate_children_finish = query_info_finish = query_filesystem_info_finish = (
         read_finish) = copy_finish = staticmethod(_finished)
@@ -665,6 +676,71 @@ class SlowListings:
                 return None
             self.others.add(me)
             return GioOp("before", says=None, delay_s=self.takes_s * (self.count + 0.5))
+
+
+class UsbRequests:
+    """The file urbnum of a made-up device in a made-up /sys/bus/usb/devices (fakes.usb_devices):
+    the kernel's count of its USB requests, as gio_storage.usb_requests reads it."""
+
+    def __init__(self, folder, count=0):
+        self.path = folder / "urbnum"
+        self.path.write_text(f"{count}\n")
+
+
+class UsbCount:
+    """The count of a device's USB requests as gio_storage.usb_requests gives it, the test's own,
+    whatever the time: `moving` grows it by a million at each look, else it stands still; not
+    `known`: no count at all. `looks` counts the looks; `wait_looks(n)` waits for n of them (60 s
+    at most, only so that a test that never gets them fails instead of hanging)."""
+
+    def __init__(self, moving=True, known=True):
+        self.moving, self.known = moving, known
+        self.count = self.looks = 0
+        self._changed = threading.Condition()
+
+    def __call__(self, usb):
+        with self._changed:
+            self.looks += 1
+            if self.moving:
+                self.count += 1_000_000
+            self._changed.notify_all()
+            return self.count if self.known else None
+
+    def wait_looks(self, n) -> bool:
+        with self._changed:
+            return self._changed.wait_for(lambda: self.looks >= n, 60)
+
+
+class HeldOp(GioOp):
+    """An operation answered only once the test lets it go (`released`), as gvfs answers a step
+    held behind another program's work: the cancel is not heard, as gvfs does not stop that work."""
+
+    def __init__(self, released, says=None):
+        super().__init__("never", says=says)
+        self.released = released
+
+    def start(self, done, cancellable=None, context=None):
+        context = context or GLib.MainContext.ref_thread_default()
+
+        def wait():
+            self.released.wait()
+            self.sources.append(answer_as_gio(lambda: self._give(done, self.says), 0, context))
+
+        threading.Thread(target=wait, daemon=True).start()
+
+
+class HeldListings:
+    """A plan of MtpFiles: while `holding`, every listing (`first` only: the first one) held until
+    `released` is set; the rest answered at once."""
+
+    def __init__(self, released, first=False, holding=True):
+        self.released, self.first, self.holding, self.given = released, first, holding, 0
+
+    def get(self, key):
+        if not self.holding or key[0] != "list" or (self.first and self.given):
+            return None
+        self.given += 1
+        return HeldOp(self.released)
 
 
 class NoAnswers:

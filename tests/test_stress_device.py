@@ -286,3 +286,21 @@ def test_the_wait_of_its_run_passes_every_argument_on(stress, monkeypatch):
                           context="its context", quiet=True, answered="its last answer")
     assert got == [(5.0, "Reading", "listing", "its context", True, False, "its last answer")]
     assert [name for name, _waiting, _answering in answers] == ["listing"]
+
+
+def test_the_wait_of_its_run_passes_on_a_parameter_it_does_not_know(stress, monkeypatch):
+    """A parameter gio_storage._wait gains later reaches it through the wait of the run as it is,
+    without the run naming it; the step's name is still noted."""
+    got = []
+
+    def later(start, timeout_s, what, name="operation", *, one_day=None):
+        got.append((name, one_day))
+        start(lambda finish: None, None)
+
+    monkeypatch.setattr(gio_storage, "_wait", later)
+    answers = []
+    with stress.instrumented(stress.Summary(), answers, None):
+        gio_storage._wait(lambda done, cancellable: done(None), 5.0, "Reading",
+                          name="listing", one_day="it came")
+    assert got == [("listing", "it came")]
+    assert [name for name, _waiting, _answering in answers] == ["listing"]

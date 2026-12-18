@@ -69,6 +69,15 @@
              ]
             }
            ]
+          },
+          {
+           "type": "GtkLabel",
+           "css": [
+            "caption",
+            "dim-label"
+           ],
+           "hidden": true,
+           "label": "The device is busy, so this takes longer."
           }
          ]
         }

@@ -191,6 +191,7 @@ class MainWindow(TaskRunner, DeviceDetection, StartWindow, DevicePage, MapsPage,
         self.map_cleanup: list = []
         self._action_buttons: list[Gtk.Widget] = []
         self._retry_sources: dict[str, int] = {}
+        self._page_reading: str | None = None  # the page whose own reading is the task under way
         # A question whose answer starts a task, or a file chooser, while open; what waits
         # for it to be closed (window_tasks.asking, wait_for_the_question).
         self._questions_open: list = []

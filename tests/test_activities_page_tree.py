@@ -231,8 +231,15 @@ def test_each_state_of_the_page_is_the_pattern(tmp_path, backups, monkeypatch, i
     """The page as it was, drawn as before the journal existed (not answered and after a no it
     is checked against this pattern below)."""
     if os.environ.get(WRITE):
+        # Drawn after a no, without the journal's line at the very bottom: the page as the
+        # tests below compare it (test_the_journal_adds_its_card_or_its_line_and_nothing_else).
         answer(False)
         drawn = draw_all(tmp_path, backups, monkeypatch)
+        for state in STATES:
+            if state not in SHOWN_AS_BEFORE:
+                *groups, line = drawn[state]["groups"]
+                assert texts(line) == LINE, state
+                drawn[state]["groups"] = groups
         PATTERN.write_text(json.dumps(drawn, indent=1, ensure_ascii=False) + "\n",
                            encoding="utf-8")
         pytest.fail(f"pattern written ({WRITE}), nothing compared")
