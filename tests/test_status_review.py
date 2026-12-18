@@ -1189,6 +1189,57 @@ def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gv
     assert said == [(2.0, True)], said
 
 
+def test_a_waiting_page_shown_again_has_its_words_and_the_log_says_so(over_gvfs, monkeypatch,
+                                                                      caplog):
+    """The Maps page waits behind the reading of the Updates page, whose work waits for the
+    server, while the watch's USB requests grow (each look a second on the test's clock): the
+    words come and the log says them. Another page is chosen, then Maps again while it still
+    waits: the words are under its title at once, and the line of its showing says so (the
+    trials judge each showing by its own lines)."""
+    import logging
+
+    from gio_fake import UsbCount
+
+    from openexpress.device import gio_storage
+    from openexpress.gui import device_page
+
+    caplog.set_level(logging.INFO, logger="openexpress.gui.device_page")
+    now = [1000.0]
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
+    monkeypatch.setattr(device_page, "RETRY_MS", 10)
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 30)
+    count = UsbCount()
+
+    def looked_at(usb):
+        now[0] += 1.0
+        return count(usb)
+
+    win, s = over_gvfs({}, looked_at)
+    sec = win.sections["maps"]
+    wait(lambda: not win.busy and win.session is s, "the opening")
+    asked, released = _held_update_check(monkeypatch, s)
+    win.load_section("updates")
+    wait(asked.is_set, "the work of the Updates page asking the server")
+    win.select_section("maps")
+    wait(lambda: busy_words(sec), "the words under the title of the waiting page")
+    win.select_section("watch")
+    wait(lambda: not sec.stack.get_mapped(), "Maps no longer on the screen")
+    win.select_section("maps")
+    wait(lambda: sec.stack.get_mapped(), "Maps on the screen again")
+    words = busy_words(sec)
+    released.set()
+    wait(lambda: sec.stack.get_visible_child_name() != "loading" and not win.busy,
+         "the page read")
+    said = [r.getMessage() for r in caplog.records
+            if r.name == "openexpress.gui.device_page" and r.getMessage().startswith("maps: ")]
+    assert words == BUSY
+    assert said == ["maps: a reading is shown",
+                    "maps: the device is busy, said under the title of the reading",
+                    "maps: a reading is no longer shown",
+                    "maps: a reading is shown, the busy words under its title",
+                    "maps: a reading is no longer shown"], said
+
+
 def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, monkeypatch, caplog):
     """The Activities page is chosen, chosen away and chosen again while its reading waits for
     the watch: it is read once."""

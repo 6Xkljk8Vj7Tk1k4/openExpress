@@ -896,11 +896,16 @@ class Section:
         return True
 
     def _on_screen(self, shown: bool) -> None:
-        """Whether the reading is on the screen, logged as it changes (the trials judge by it)."""
+        """Whether the reading is on the screen, logged as it changes (the trials judge by it).
+        A reading shown again keeps the words it said, so its line says they are there."""
         if shown != self._reading_on_screen:
             self._reading_on_screen = shown
-            log.info("%s: %s", self.key,
-                     "a reading is shown" if shown else "a reading is no longer shown")
+            if not shown:
+                log.info("%s: a reading is no longer shown", self.key)
+            elif self.busy_words.get_visible():
+                log.info("%s: a reading is shown, the busy words under its title", self.key)
+            else:
+                log.info("%s: a reading is shown", self.key)
 
     def _busy_stop(self) -> None:
         """Nobody looks at the device for this page: it is hidden, or its reading ended."""
