@@ -573,9 +573,8 @@ def activities_count_text(count: int, only_in_backups: int) -> str:
 
 
 def device_busy_text() -> str:
-    """Under the title of a page that reads the device, while a step of its reading waits and the
-    device's USB requests grow: the device is at work for something else, most likely another
-    program, so the reading takes longer. Who works on it is not said: the count does not tell."""
+    """Under the title of a page whose reading has spun five seconds while the device's USB
+    requests grow. Who keeps the device busy is not said: the count does not tell."""
     # TRANSLATORS: under "Reading Activities…" and the like, while a page reads the device and has
     # to wait because the device is at work for something else (another program copies files to it,
     # or a slow device); the reading goes on by itself
