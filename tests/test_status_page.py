@@ -1089,7 +1089,7 @@ def test_the_reading_is_in_the_session_before_anyone_learns_it_is_done(monkeypat
 @pytest.mark.needs_display
 def test_the_page_waits_for_the_reading_without_a_task_then_reads(clock):
     """Chosen while the error logs are read (the first seconds of an opening, or Refresh on the
-    page): the window stays free, the page says it reads; once the reading is done, the page is
+    page): the window stays free, the page says it waits; once the reading is done, the page is
     read with the error logs."""
     import threading
 
@@ -1105,7 +1105,7 @@ def test_the_page_waits_for_the_reading_without_a_task_then_reads(clock):
     win.show_status = types.MethodType(MainWindow.show_status, win)
     MainWindow.load_status(win)
     assert win.run_task.calls == [] and not win.busy
-    assert win.session.page_waits and section.stack.get_visible_child_name() == "loading"
+    assert win.session.page_waits and section.stack.get_visible_child_name() == "waiting"
     entry_ = ErrorEntry("RTL Trap", datetime(2026, 10, 20, 10, 0), "0x003")
     win.session.diagnostics = AtOpen(entries=[entry_], dumps=[],
                                      hidden_logs=False)

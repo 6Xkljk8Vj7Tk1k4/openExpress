@@ -572,6 +572,15 @@ def activities_count_text(count: int, only_in_backups: int) -> str:
         _("{count} only in backups").format(count=only_in_backups) if only_in_backups else "")
 
 
+def waiting_text() -> str:
+    """Under the name of a page that waits for the window's task to end before it reads; which
+    task runs, the bar at the bottom says."""
+    # TRANSLATORS: under the name of a page (such as "Activities") with a spinner, while the page
+    # waits for another task of the window (a sync, another page reading the device) to end before
+    # it reads the device; the bar at the bottom of the window says which task runs
+    return _("Waiting for another operation to finish.")
+
+
 def device_busy_text() -> str:
     """Under the title of a page whose reading has spun five seconds while the device's USB
     requests grow. Who keeps the device busy is not said: the count does not tell."""

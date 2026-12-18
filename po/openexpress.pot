@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.18.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 20:35+0100\n"
+"POT-Creation-Date: 2026-12-18 20:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -10536,6 +10536,14 @@ msgstr[1] ""
 #: openexpress/gui/words.py
 #, python-brace-format
 msgid "{count} only in backups"
+msgstr ""
+
+#. TRANSLATORS: under the name of a page (such as "Activities") with a spinner, while the page
+#. waits for another task of the window (a sync, another page reading the device) to end before
+#. it reads the device; the bar at the bottom of the window says which task runs
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "Waiting for another operation to finish."
 msgstr ""
 
 #. TRANSLATORS: under "Reading Activities…" and the like, while a page reads the device and has

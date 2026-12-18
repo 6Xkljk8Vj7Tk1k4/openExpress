@@ -196,7 +196,7 @@ class StatusPage:
         if diagnostics_state(s) == "reading":
             # On the session (the window holds nothing of it): never read for another one.
             s.page_waits = True
-            self.sections["status"].show("loading")
+            self.sections["status"].show("waiting")
             return
         s.page_waits = False
         if self.busy:

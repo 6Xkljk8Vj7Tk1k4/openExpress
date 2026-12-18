@@ -100,6 +100,7 @@ from openexpress.gui.words import (  # noqa: E402
     stalled_text,
     status_summary,
     update_state_text,
+    waiting_text,
 )
 from openexpress.i18n import N_, _, caption, human_size, ngettext, pgettext  # noqa: E402
 from openexpress.paths import APP_ID  # noqa: E402
@@ -769,8 +770,8 @@ def show_not_for_mass_storage(sec) -> None:
 
 
 # While a page reads the device: how often the device is looked at (gio_storage.device_busy), and
-# how long a reading spins, from its beginning (in the window's queue too), before the words of
-# device_busy_text go under its title while the device is busy.
+# how long its own reading spins, from its beginning, before the words of device_busy_text go
+# under its title while the device is busy.
 BUSY_LOOK_MS = 1000
 BUSY_SAID_AFTER_S = 5.0
 
@@ -824,8 +825,15 @@ class Section:
                                     justify=Gtk.Justification.CENTER,
                                     css_classes=["dim-label", "caption"], visible=False)
         self.loading.set_child(self.busy_words)
+        # A page waiting for the window's task (in its queue, or for the error logs read): under
+        # its name, not the title of a reading that has not begun.
+        self.waiting = Adw.StatusPage(title=title)
+        self.waiting.set_child(Gtk.Label(label=waiting_text(), wrap=True,
+                                         justify=Gtk.Justification.CENTER,
+                                         css_classes=["dim-label", "caption"]))
         if hasattr(Adw, "SpinnerPaintable"):
             self.loading.set_paintable(Adw.SpinnerPaintable.new(self.loading))
+            self.waiting.set_paintable(Adw.SpinnerPaintable.new(self.waiting))
         self.error = Adw.StatusPage(icon_name="dialog-warning-symbolic")
         self.retry = Gtk.Button(label=_("Try Again"), halign=Gtk.Align.CENTER)
         self.retry.add_css_class("pill")
@@ -837,7 +845,8 @@ class Section:
         content.append(self.banner)
         content.append(self.page)
         for name, widget in (("empty", self.empty), ("loading", self.loading),
-                             ("error", self.error), ("info", self.info), ("content", content)):
+                             ("waiting", self.waiting), ("error", self.error), ("info", self.info),
+                             ("content", content)):
             self.stack.add_named(widget, name)
         # Until the first detection finishes we don't know yet whether a watch is connected.
         self.stack.set_visible_child_name("loading")
@@ -866,10 +875,12 @@ class Section:
     def show(self, name: str) -> None:
         if name != "loading":
             self._busy_end()  # the words go before what the reading gave is shown
+        if name == "waiting" and self.stack.get_visible_child_name() != "waiting":
+            self.waiting.get_child().set_label(waiting_text())  # in the language of now
+            log.info("%s: waits for another operation", self.key)
         self.stack.set_visible_child_name(name)
         if name == "loading":
-            # A page read once its turn comes (it waited for another task) goes on spinning:
-            # its beginning and its looks stay.
+            # Shown again while it reads, a reading keeps its beginning and its looks.
             if self._reading_began is None:
                 self._reading_began = gio_storage._clock()
             if not self._busy_timer:
@@ -1194,8 +1205,6 @@ class DevicePage:
             quiet = sec.loaded and sec.read_quietly
         if sess is None:
             return
-        if not quiet:
-            sec.show("loading")
 
         def done(result):
             self._page_reading = None
@@ -1219,6 +1228,8 @@ class DevicePage:
 
         if asking(self):
             # The answer to the question open goes first; then the page, after its task if any.
+            if not quiet:
+                sec.show("loading")
             wait_for_the_question(
                 self, ("page", key),
                 lambda: self._load(key, title, work, show, device, on_error, quiet)
@@ -1228,10 +1239,14 @@ class DevicePage:
             if self._page_reading == key:
                 return  # its own reading is the task under way, and shows what it reads
             # Read once its turn comes (read_next_page); chosen again, it keeps its place.
+            if not quiet:
+                sec.show("waiting")
             self._page_queue[key] = (
                 lambda: self._load(key, title, work, show, device, on_error, quiet)
                 if self.session is sess else None)
             return
+        if not quiet:
+            sec.show("loading")
         self._page_queue.pop(key, None)
         self._page_reading = key
         self.run_task(title, work, done, failed, device=device, in_page=True)
