@@ -708,7 +708,6 @@ def test_two_pages_that_ask_two_milliseconds_apart_get_the_same_answer(monkeypat
     now = [100.0]
     monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
     monkeypatch.setattr(gio_storage, "usb_requests", lambda usb: 16 * int(now[0] / 0.02), raising=False)
-    monkeypatch.setattr(gio_storage, "_steps_under_way", {(3, 14): {1: now[0]}})
     first, second = [], []
     for second_of_the_reading in range(6):
         now[0] = 100.0 + second_of_the_reading

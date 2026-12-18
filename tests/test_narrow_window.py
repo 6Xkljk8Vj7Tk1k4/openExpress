@@ -3901,10 +3901,14 @@ def test_updates_written_through_its_own_session_are_as_any_other_and_told(narro
 
 
 def _busy_reading(win, monkeypatch, key):
-    """The page `key` of the device view reading a device another program keeps busy: its own
-    timer never looks (the test looks, _busy_look, as the timer would); the device always busy."""
+    """The page `key` of the device view reading a device another program keeps busy: (its
+    section, look()). Its own timer never looks: look() is a look of it a second after the last
+    one, on the test's clock; the device always busy."""
+    from openexpress.device import gio_storage
     from openexpress.gui import device_page
 
+    now = [1000.0]
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
     monkeypatch.setattr(device_page, "device_busy", lambda win: True)
     monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 10**8)
     page = _fill(win, key)
@@ -3913,22 +3917,27 @@ def _busy_reading(win, monkeypatch, key):
     win.select_section(page)
     sec = win.sections[page]
     sec.show("loading")
-    return sec
+
+    def look():
+        now[0] += 1.0
+        sec._busy_look()
+
+    return sec, look
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_words_of_a_busy_device_under_a_reading_fit_the_narrowest_window(narrow_window,
                                                                               monkeypatch, language):
     """While a page reads a device another program keeps busy, the words under its title say so
-    after five looks that found it busy, not before, whole, in the narrowest window."""
-    from openexpress.gui import device_page, words
+    once the reading has spun five seconds, not before, whole, in the narrowest window."""
+    from openexpress.gui import words
 
     win = narrow_window(language, width=NARROWEST)
-    sec = _busy_reading(win, monkeypatch, "activities")
-    for _look in range(device_page.BUSY_SAID_AFTER - 1):
-        sec._busy_look()
+    sec, look = _busy_reading(win, monkeypatch, "activities")
+    for _second in range(4):
+        look()
     assert busy_words(sec) == ""
-    sec._busy_look()
+    look()
     assert busy_words(sec) == words.device_busy_text()
     _iterate(0.2)
     _assert_fits(win.get_content(), win)
@@ -3939,12 +3948,10 @@ def test_the_words_of_a_busy_device_under_a_reading_fit_the_narrowest_window(nar
 def test_the_words_go_before_the_page_read_is_shown(narrow_window, monkeypatch):
     """The reading ends: the words under its title go first, then what it read is shown; never
     the page read with the words still there."""
-    from openexpress.gui import device_page
-
     win = narrow_window("en", width=NARROWEST)
-    sec = _busy_reading(win, monkeypatch, "activities")
-    for _look in range(device_page.BUSY_SAID_AFTER):
-        sec._busy_look()
+    sec, look = _busy_reading(win, monkeypatch, "activities")
+    for _second in range(5):
+        look()
     assert busy_words(sec)
     seen = []  # at the moment the page read is shown: the words still under the title
     sec.stack.connect("notify::visible-child-name",
@@ -3952,6 +3959,27 @@ def test_the_words_go_before_the_page_read_is_shown(narrow_window, monkeypatch):
                                                      busy_words(sec))))
     sec.show("content")
     assert seen == [("content", "")]
+
+
+def test_the_log_says_when_a_reading_is_on_the_screen(narrow_window, monkeypatch, caplog):
+    """A reading on the screen, another page chosen, the reading chosen again, then read: the log
+    says each change once, by the page's key (the trials judge the words by these lines)."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="openexpress.gui.device_page")
+    win = narrow_window("en", width=900)
+    sec, look = _busy_reading(win, monkeypatch, "activities")
+    look()
+    win.select_section("watch")
+    _iterate(0.2)
+    win.select_section("activities")
+    _iterate(0.2)
+    look()
+    sec.show("content")
+    said = [r.getMessage() for r in caplog.records
+            if r.getMessage().startswith("activities: a reading")]
+    assert said == ["activities: a reading is shown", "activities: a reading is no longer shown",
+                    "activities: a reading is shown", "activities: a reading is no longer shown"]
 
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
@@ -3964,7 +3992,7 @@ def test_the_words_of_a_busy_device_are_a_dimmed_caption_under_the_title(
     from gi.repository import Adw, Gtk
     from test_chip_looks import _drawn, _ink, _lightness
 
-    from openexpress.gui import device_page, words
+    from openexpress.gui import words
 
     manager = Adw.StyleManager.get_default()
     before = manager.get_color_scheme()
@@ -3972,9 +4000,9 @@ def test_the_words_of_a_busy_device_are_a_dimmed_caption_under_the_title(
                              else Adw.ColorScheme.FORCE_LIGHT)
     try:
         win = narrow_window("en", width=NARROWEST)
-        sec = _busy_reading(win, monkeypatch, key)
-        for _look in range(device_page.BUSY_SAID_AFTER):
-            sec._busy_look()
+        sec, look = _busy_reading(win, monkeypatch, key)
+        for _second in range(5):
+            look()
         _iterate(0.3)
         labels = [w for w in descendants(sec.loading)
                   if isinstance(w, Gtk.Label) and w.is_visible()]

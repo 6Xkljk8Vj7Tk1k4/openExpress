@@ -647,7 +647,7 @@ def usb_nodes(tmp_path, monkeypatch) -> Path:
     # closed in one (stop_waiting).
     monkeypatch.setattr(gio_storage, "_in_use_by_device", {})
     monkeypatch.setattr(gio_storage, "_last_answers", {})
-    monkeypatch.setattr(gio_storage, "_steps_under_way", {})
+    monkeypatch.setattr(gio_storage, "_busy_said", {})
     monkeypatch.setattr(gio_storage, "_busy_reference", {})
     monkeypatch.setattr(gio_storage, "_stop_waiting", threading.Event())
     # Nor the connections whose error logs an earlier test read (diagnostics.at_open).

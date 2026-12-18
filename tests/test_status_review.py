@@ -1090,9 +1090,9 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
                                                                           known):
     """Refresh (F5) while another program keeps the watch busy: the listings wait for the test,
     the count of USB requests grows, and the test's clock gives each look of the page a second.
-    The first look takes the count; after the fifth look that finds the device busy, not before,
-    the words are under the title of the page that reads; once the listings are answered, they go
-    before the page read is shown. Without the count, never."""
+    The first look takes the count; once the reading has spun five seconds, not before, the words
+    are under the title of the page that reads; once the listings are answered, they go before
+    the page read is shown. Without the count, never."""
     import threading
 
     from gio_fake import HeldListings, UsbCount
@@ -1120,7 +1120,7 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     wait(lambda: sec.stack.get_visible_child_name() == "loading" and held.given,
          "the page reading, a listing held")
     words = []
-    for _look in range(device_page.BUSY_SAID_AFTER + 1):  # the first one only takes the count
+    for _second in range(6):
         now[0] += 1.0
         sec._busy_look()
         words.append(busy_words(sec))
@@ -1128,10 +1128,10 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy,
          "the page read again")
     if not known:
-        assert words == [""] * (device_page.BUSY_SAID_AFTER + 1)
+        assert words == [""] * 6
         assert all(said == "" for _page, said in seen), seen
         return
-    assert words == [""] * device_page.BUSY_SAID_AFTER + [BUSY]
+    assert words == [""] * 4 + [BUSY] * 2  # spun five seconds, the device busy
     assert seen[-1] == ("content", ""), seen  # never the page read with them
 
 
