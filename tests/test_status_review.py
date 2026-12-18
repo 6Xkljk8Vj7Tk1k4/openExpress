@@ -1148,8 +1148,8 @@ def _held_update_check(monkeypatch, s):
 
 def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gvfs, monkeypatch):
     """The Activities page, spinning since the watch was opened ten seconds before, is chosen
-    while it waits behind the Updates page, whose work waits for the server; the watch's USB
-    requests grow. The page retries its reading, which keeps its beginning, and looks at the
+    while it waits behind the reading of the Updates page (not shown, so that it looks at nothing),
+    whose work waits for the server; the watch's USB requests grow. The page retries its reading, which keeps its beginning, and looks at the
     device, each look a second on the test's clock: the words come at the first verdict (the
     look after the one that takes the count), while it still waits."""
     from gio_fake import UsbCount
@@ -1172,7 +1172,7 @@ def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gv
     wait(lambda: not win.busy and win.session is s, "the opening")
     now[0] += 10.0
     asked, released = _held_update_check(monkeypatch, s)
-    win.select_section("updates")
+    win.load_section("updates")
     wait(asked.is_set, "the work of the Updates page asking the server")
     win.select_section("activities")
     began, said = now[0], []  # how long it had been shown, and whether it waited, as words came
