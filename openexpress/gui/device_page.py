@@ -773,6 +773,7 @@ def show_not_for_mass_storage(sec) -> None:
 # device_busy_text go under its title while the device is busy.
 BUSY_LOOK_MS = 1000
 BUSY_SAID_AFTER_S = 5.0
+RETRY_MS = 700  # how soon a page waiting for another task tries to read again
 
 
 def device_busy(win) -> bool:
@@ -870,8 +871,12 @@ class Section:
             self._busy_end()  # the words go before what the reading gave is shown
         self.stack.set_visible_child_name(name)
         if name == "loading":
-            self._reading_began = gio_storage._clock()
-            self._busy_begin()
+            # A reading tried again (the page waits for another task) goes on spinning: its
+            # beginning and its looks stay.
+            if self._reading_began is None:
+                self._reading_began = gio_storage._clock()
+            if not self._busy_timer:
+                self._busy_begin()
 
     def _busy_begin(self) -> None:
         """A reading begins, or is shown again: while it is on the screen the device is looked
@@ -1207,6 +1212,7 @@ class DevicePage:
             sec.show("loading")
 
         def done(result):
+            self._page_reading = None
             if self.session is not sess:
                 return  # the watch was disconnected or replaced meanwhile
             if quiet:
@@ -1218,6 +1224,7 @@ class DevicePage:
             show_loaded(self, key, show, result)
 
         def failed(e):
+            self._page_reading = None
             if self.session is sess:
                 sec.show_error(error_text(e))
                 if on_error is not None:
@@ -1232,6 +1239,8 @@ class DevicePage:
                 if self.session is sess else None, f"{key}: the page")
             return
         if self.busy:
+            if self._page_reading == key:
+                return  # its own reading is the task under way, and shows what it reads
             # Another task runs; try again shortly so the page does not stay empty.
             def retry():
                 self._retry_sources.pop(key, None)
@@ -1239,8 +1248,9 @@ class DevicePage:
                     self._load(key, title, work, show, device, on_error, quiet)
                 return False
 
-            self._retry_sources[key] = GLib.timeout_add(700, retry)
+            self._retry_sources[key] = GLib.timeout_add(RETRY_MS, retry)
             return
+        self._page_reading = key
         self.run_task(title, work, done, failed, device=device, in_page=True)
 
     # --- overview ---------------------------------------------------------------------
