@@ -5,7 +5,7 @@ folder, with a made-up map service (fakes.MapServer). Every file, part number an
 from datetime import timedelta
 
 import pytest
-from fakes import MapServer, listed_files, map_pauses, offered_map, xml_with
+from fakes import MapServer, listed_files, map_pauses, offered_map, on_the_device, xml_with
 
 from openexpress import answers
 from openexpress.cli import main
@@ -57,6 +57,7 @@ def maps_command(monkeypatch, xdg, device_root, capsys):
     from openexpress import connect, settings
 
     _there(device_root, NAMES_OLD)
+    on_the_device(monkeypatch, device_root)
 
     def command(catalog, *more, activations=(None,), old_files=()) -> tuple[int, str]:
         server = MapServer(catalog, activations=activations, old_files=old_files).holds(
@@ -65,7 +66,7 @@ def maps_command(monkeypatch, xdg, device_root, capsys):
         settings.save_consumer(settings.Consumer("made-up-key", "made-up-secret", "madeupsalt"))
         answers.ANSWERS.clear()
         capsys.readouterr()
-        code = main(["--path", str(device_root), "maps", *more])
+        code = main(["maps", *more])
         return code, capsys.readouterr().out
 
     return command

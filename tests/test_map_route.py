@@ -151,7 +151,7 @@ def _cli_maps(device_root, monkeypatch, info, *argv):
     monkeypatch.setattr(GarminClient, "unit_info", unit_info)
     monkeypatch.setattr(GarminClient, "universal_maps", lambda self, device_xml, reinstall=False: (
         asked.append("universal"), lower_keys({"maps": []}))[1])
-    return cli.main([*argv, "maps"]), asked
+    return cli.main(list(argv) if "maps" in argv else [*argv, "maps"]), asked
 
 
 def _with_maps(device_root):
@@ -191,6 +191,38 @@ def test_cli_maps_with_path_asks_the_universal_service_without_unit_info(device_
     code, asked = _cli_maps(device_root, monkeypatch, {"mapUpdateType": "LegacyRmu"},
                             "--path", str(Path(device_root)))
     assert code == 0 and asked == ["universal"]
+
+
+WRITES_NOTHING_WITH_PATH = ("With --path, maps are only checked; install or change them on the "
+                           "connected device.")
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("command", [["update", "--apply"], ["install", "Made-up Map", "--apply"]],
+                         ids=["update", "install"])
+def test_cli_maps_write_nothing_to_a_folder_given_with_path(device_root, monkeypatch, capsys,
+                                                            command):
+    """A folder given with --path may be a device whose maps Garmin serves another way: without
+    unit-info that is not known, so a map is not written there. The command says so and fails;
+    nothing is asked and the folder stays as it was."""
+    _with_maps(device_root)
+    before = _files(device_root)
+    code, asked = _cli_maps(device_root, monkeypatch, {"mapUpdateType": "LegacyRmu"},
+                            "--path", str(device_root), "maps", *command)
+    assert code == 1 and asked == [], (code, asked)
+    assert capsys.readouterr().err.strip() == "Error: " + WRITES_NOTHING_WITH_PATH
+    assert _files(device_root) == before
+
+
+def test_cli_maps_update_without_apply_checks_a_folder_given_with_path(device_root, monkeypatch):
+    """Without --apply, `maps update` checks a folder given with --path: the universal service,
+    without unit-info."""
+    code, asked = _cli_maps(device_root, monkeypatch, {"mapUpdateType": "LegacyRmu"},
+                            "--path", str(device_root), "maps", "update")
+    assert code == 0 and asked == ["universal"], (code, asked)
 
 
 # --- unit-info once for each opening of a device -------------------------------------------
