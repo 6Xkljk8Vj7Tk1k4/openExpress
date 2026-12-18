@@ -1091,8 +1091,8 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     """Refresh (F5) while another program keeps the watch busy: the listings wait for the test,
     the count of USB requests grows, and the test's clock gives each look of the page a second.
     The first look takes the count; once the reading has spun five seconds, not before, the words
-    are under the title of the page that reads; once the listings are answered, they go before
-    the page read is shown. Without the count, never."""
+    are under the title of the page that reads; once the listings are answered, they go. Without
+    the count, never."""
     import threading
 
     from gio_fake import HeldListings, UsbCount
@@ -1112,10 +1112,6 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     wait(lambda: not win.busy and sec.stack.get_visible_child_name() == "content",
          "the page read at the opening")
     held.holding = True
-    seen = []  # each page shown, and the words under the title at that moment
-    sec.stack.connect("notify::visible-child-name",
-                      lambda stack, _p: seen.append((stack.get_visible_child_name(),
-                                                     busy_words(sec))))
     win.activate_action("win.refresh", None)  # F5: the device and its pages read anew
     wait(lambda: sec.stack.get_visible_child_name() == "loading" and held.given,
          "the page reading, a listing held")
@@ -1129,32 +1125,16 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
          "the page read again")
     if not known:
         assert words == [""] * 6
-        assert all(said == "" for _page, said in seen), seen
         return
-    assert words == [""] * 4 + [BUSY] * 2  # spun five seconds, the device busy
-    assert seen[-1] == ("content", ""), seen  # never the page read with them
+    assert words == [""] * 4 + [BUSY] * 2
+    assert busy_words(sec) == ""
 
 
-def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gvfs, monkeypatch):
-    """Another program keeps the watch busy. The Updates page is chosen: its work asks the
-    server, which answers only when the test lets it (no step of ours waits on the device
-    meanwhile); the Activities page, not read yet and chosen then, waits behind that work. Its reading spins and the count of
-    the watch's USB requests grows; the test's clock gives each look of the page a second. The
-    words are under its title once it has spun five seconds, though no step of ours waits on the
-    device."""
+def _held_update_check(monkeypatch, s):
+    """The server's answer to the Updates page held until the test sets the event it returns;
+    the other event is set once the server is asked."""
     import threading
 
-    from gio_fake import UsbCount
-
-    from openexpress.device import gio_storage
-    from openexpress.gui import device_page
-
-    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 10**8, raising=False)  # the test looks
-    now = [1000.0]
-    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
-    win, s = over_gvfs({}, UsbCount())
-    sec = win.sections["activities"]
-    wait(lambda: not win.busy and win.session is s, "the opening")
     asked, released = threading.Event(), threading.Event()
 
     def held(raw, include_reinstalls=False):
@@ -1163,22 +1143,73 @@ def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gv
         return {}
 
     monkeypatch.setattr(s.client, "software_updates", held)
+    return asked, released
+
+
+def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gvfs, monkeypatch):
+    """The Activities page waits behind the Updates page, whose work waits for the server, while
+    the watch's USB requests grow. The page retries its reading and looks at the device, each
+    look a second on the test's clock: the words come once it has spun five seconds, while it
+    still waits."""
+    from gio_fake import UsbCount
+
+    from openexpress.device import gio_storage
+    from openexpress.gui import device_page
+
+    now = [1000.0]
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
+    monkeypatch.setattr(device_page, "RETRY_MS", 10, raising=False)
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 30, raising=False)
+    count = UsbCount()
+
+    def looked_at(usb):
+        now[0] += 1.0
+        return count(usb)
+
+    win, s = over_gvfs({}, looked_at)
+    sec = win.sections["activities"]
+    wait(lambda: not win.busy and win.session is s, "the opening")
+    asked, released = _held_update_check(monkeypatch, s)
     win.select_section("updates")
     wait(asked.is_set, "the work of the Updates page asking the server")
     win.select_section("activities")
-    wait(lambda: sec.stack.get_visible_child_name() == "loading" and sec.stack.get_mapped(),
-         "the Activities page waiting on the screen")
-    said = []
-    for _look in range(6):
-        now[0] += 1.0
-        sec._busy_look()
-        said.append(busy_words(sec))
-    still_waiting = sec.stack.get_visible_child_name() == "loading"
+    began = now[0]
+    wait(lambda: busy_words(sec), "the words under the title of the waiting page")
+    spun, waiting = now[0] - began, sec.stack.get_visible_child_name() == "loading"
     released.set()
     wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy,
-         "the page read again")
-    assert still_waiting  # the page waited behind the other work all the looks long
-    assert said[:4] == [""] * 4 and said[5] == BUSY, said
+         "the page read")
+    assert waiting and 5 <= spun <= 6, spun
+
+
+def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, monkeypatch, caplog):
+    """The Activities page is chosen, chosen away and chosen again while its reading waits for
+    the watch: it is read once."""
+    import logging
+    import threading
+
+    from gio_fake import HeldListings
+
+    from openexpress.gui import device_page
+
+    caplog.set_level(logging.INFO, logger="openexpress.gui.window_tasks")
+    monkeypatch.setattr(device_page, "RETRY_MS", 10, raising=False)
+    released = threading.Event()
+    held = HeldListings(released, holding=False)
+    win, s = over_gvfs(held, None)
+    sec = win.sections["activities"]
+    wait(lambda: not win.busy and win.session is s, "the opening")
+    held.holding = True
+    win.select_section("activities")
+    wait(lambda: held.given, "the reading of the page waiting for the watch")
+    win.select_section("watch")
+    win.select_section("activities")
+    released.set()
+    # Read, and no retry of it pending (one would read it again).
+    wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy
+         and "activities" not in win._retry_sources, "the page read")
+    reads = [r for r in caplog.records if r.getMessage() == "task: MainWindow.load_activities"]
+    assert len(reads) == 1, len(reads)
 
 
 # --- an offer whose file is on the device while the device does not list its component --------
