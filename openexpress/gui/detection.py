@@ -713,6 +713,7 @@ class DeviceDetection:
                 self._pending_reopen = reopen
             return
         self._refresh_pending = False
+        self._page_queue.clear()  # the pages are read anew for the device opened, once chosen
         reopen = reopen or self._pending_reopen
         self._pending_reopen = None
         pending, self._pending_cause = self._pending_cause, None

@@ -1350,6 +1350,34 @@ def test_a_page_that_waited_is_not_read_for_the_watch_plugged_in_again(over_gvfs
     assert after == ["MainWindow.load_maps", "MainWindow.load_activities"], tasks
 
 
+def test_a_page_chosen_while_the_watch_plugged_in_again_is_detected_is_read_for_it(
+        over_gvfs, monkeypatch, caplog):
+    """Activities waits for the Updates page's work and the watch is plugged in again meanwhile;
+    once the work ends the watch is detected anew, its detection held, and Maps is chosen while it
+    runs: once the watch is opened, Maps is read for it at once, and Activities, which waited for
+    the watch as it was before, is not."""
+    import threading
+
+    from openexpress.gui import detection
+
+    win, released = _behind_the_updates(over_gvfs, monkeypatch, caplog)
+    win.select_section("activities")
+    over_gvfs.again()
+    win.refresh_device()  # as the detection does when the watch comes back
+    detected, found = threading.Event(), detection.detect_devices
+    monkeypatch.setattr(detection, "detect_devices",
+                        lambda current_uri=None: detected.wait(60) and found(current_uri))
+    released.set()
+    wait(lambda: _tasks(caplog).count("MainWindow.refresh_device") == 2,
+         "the watch being detected anew")
+    win.select_section("maps")
+    detected.set()
+    wait(lambda: "MainWindow.load_maps" in _tasks(caplog) and not win.busy, "Maps read")
+    tasks = _tasks(caplog)
+    after = tasks[len(tasks) - 1 - tasks[::-1].index("MainWindow.refresh_device") + 1:]
+    assert after == ["MainWindow.load_maps"], tasks
+
+
 # --- an offer whose file is on the device while the device does not list its component --------
 
 SID_ON_DEVICE = b"a newer map support file, " * 400
