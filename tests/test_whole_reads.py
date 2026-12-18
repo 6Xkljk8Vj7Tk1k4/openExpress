@@ -239,9 +239,9 @@ def moving(monkeypatch):
     at each look; looked at for 0.2 s at the limit."""
     from gio_fake import UsbCount
 
-    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", 0.2, raising=False)
+    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", 0.2)
     requests = UsbCount()
-    monkeypatch.setattr(gio_storage, "usb_requests", requests, raising=False)
+    monkeypatch.setattr(gio_storage, "usb_requests", requests)
     return requests
 
 
@@ -498,7 +498,7 @@ def test_in_the_flatpak_a_copy_while_the_device_moves_stalls_at_the_hard_limit(
     """The host's copy stops half-way while the device's requests keep growing: it goes on past
     the limit, saying so once, and stops at STEP_MOST_S all the same."""
     caplog.set_level(logging.INFO, logger=LOGGER)
-    monkeypatch.setattr(gio_storage, "STEP_MOST_S", 2.0, raising=False)
+    monkeypatch.setattr(gio_storage, "STEP_MOST_S", 2.0)
     w = flatpak("stall")
     w.st.usb = gio_storage.GarminUsb("51b4", 3, 14)
     with pytest.raises(DeviceNotResponding):

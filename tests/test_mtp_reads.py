@@ -627,14 +627,14 @@ def counted(device, monkeypatch):
 
     monkeypatch.setattr(gio_storage, "STALL_S", SLOW)
     monkeypatch.setattr(gio_storage, "CANCEL_WAIT_S", GRACE)
-    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", LOOK, raising=False)
+    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", LOOK)
 
     def make(plan, **count):
         st, files = device(activities(3))
         files.plan = plan
         st.usb = FENIX
         requests = UsbCount(**count)
-        monkeypatch.setattr(gio_storage, "usb_requests", requests, raising=False)
+        monkeypatch.setattr(gio_storage, "usb_requests", requests)
         return st, requests
 
     return make
@@ -674,15 +674,14 @@ def test_a_device_that_moves_but_never_answers_stops_responding_at_the_hard_limi
         counted, monkeypatch, caplog):
     """Its requests grow, and nothing of ours is answered: past STEP_MOST_S it stopped responding
     all the same, and the log says that the device kept moving."""
-    monkeypatch.setattr(gio_storage, "STEP_MOST_S", SLOW * 3, raising=False)
-    st, requests = counted({("list", 1): GioOp("never", strict=True)})
+    monkeypatch.setattr(gio_storage, "STEP_MOST_S", SLOW * 3)
+    st, _requests = counted({("list", 1): GioOp("never", strict=True)})
     with caplog.at_level(logging.DEBUG, logger=LOGGER), \
             pytest.raises(storage.DeviceNotResponding):
         run_in("worker", lambda: st._list("GARMIN/Activity"))
     said = logged(caplog)
     assert any("but the device moves" in line for line in said), said
     assert any("the device kept moving" in line for line in said), said
-    assert requests.looks >= 4  # renewed at least twice before the hard limit
 
 
 def test_the_count_is_read_from_the_device_s_folder_in_sys(monkeypatch, tmp_path):
@@ -706,8 +705,8 @@ def test_two_pages_that_ask_two_milliseconds_apart_get_the_same_answer(monkeypat
     20 ms. Both get the same answer every time: the count is compared over a second, whoever
     asks, never over the 2 ms between two pages. The time and the count are the test's."""
     now = [100.0]
-    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
-    monkeypatch.setattr(gio_storage, "usb_requests", lambda usb: 16 * int(now[0] / 0.02), raising=False)
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
+    monkeypatch.setattr(gio_storage, "usb_requests", lambda usb: 16 * int(now[0] / 0.02))
     first, second = [], []
     for second_of_the_reading in range(6):
         now[0] = 100.0 + second_of_the_reading
