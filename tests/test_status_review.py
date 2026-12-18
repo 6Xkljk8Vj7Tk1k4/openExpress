@@ -965,7 +965,7 @@ def over_gvfs(review, monkeypatch, tmp_path):
     monkeypatch.setattr(MainWindow, "_poll_usb", DeviceDetection._poll_usb)
     monkeypatch.setattr(gio_storage, "STALL_S", SLOW_LIMIT)
     monkeypatch.setattr(gio_storage, "CANCEL_WAIT_S", 0.1)
-    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", 0.3, raising=False)
+    monkeypatch.setattr(gio_storage, "LOOK_AGAIN_S", 0.3)
     monkeypatch.setattr(gio_storage, "find_devices", list)  # nothing of this computer
     usb_devices(monkeypatch, tmp_path / "usb")({"3-1": ("51b4", 3, 14)})
     made = []
@@ -994,7 +994,7 @@ def over_gvfs(review, monkeypatch, tmp_path):
 
         monkeypatch.setattr(MainWindow, "show_device", show_device)
         r.plugged["now"] = s
-        monkeypatch.setattr(gio_storage, "usb_requests", requests or (lambda usb: None), raising=False)
+        monkeypatch.setattr(gio_storage, "usb_requests", requests or (lambda usb: None))
         r.win.refresh_device()
         wait(lambda: files.plan is plan, "the watch opened")
         return r.win, s
@@ -1101,9 +1101,9 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     from openexpress.gui import device_page
 
     monkeypatch.setattr(gio_storage, "STALL_S", 600.0)  # the limit is not what this is about
-    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 10**8, raising=False)  # the test looks, as the timer would
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 10**8)  # the test looks, as the timer would
     now = [1000.0]
-    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
     released = threading.Event()
     held = HeldListings(released, holding=False)  # the opening is read at once
     win, s = over_gvfs(held, UsbCount(known=known))
@@ -1131,8 +1131,8 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
 
 
 def _held_update_check(monkeypatch, s):
-    """The server's answer to the Updates page held until the test sets the event it returns;
-    the other event is set once the server is asked."""
+    """The server's answer to the Updates page held: (asked, released), asked set once the
+    server is asked, the answer given once the test sets released."""
     import threading
 
     asked, released = threading.Event(), threading.Event()
@@ -1158,9 +1158,9 @@ def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gv
     from openexpress.gui import device_page
 
     now = [1000.0]
-    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0], raising=False)
-    monkeypatch.setattr(device_page, "RETRY_MS", 10, raising=False)
-    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 30, raising=False)
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
+    monkeypatch.setattr(device_page, "RETRY_MS", 10)
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 30)
     count = UsbCount()
 
     def looked_at(usb):
@@ -1200,7 +1200,7 @@ def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, monkeypatch,
     from openexpress.gui import device_page
 
     caplog.set_level(logging.INFO, logger="openexpress.gui.window_tasks")
-    monkeypatch.setattr(device_page, "RETRY_MS", 10, raising=False)
+    monkeypatch.setattr(device_page, "RETRY_MS", 10)
     released = threading.Event()
     held = HeldListings(released, holding=False)
     win, s = over_gvfs(held, None)
