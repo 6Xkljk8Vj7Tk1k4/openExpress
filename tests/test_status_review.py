@@ -1147,10 +1147,11 @@ def _held_update_check(monkeypatch, s):
 
 
 def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gvfs, monkeypatch):
-    """The Activities page waits behind the Updates page, whose work waits for the server, while
-    the watch's USB requests grow. The page retries its reading and looks at the device, each
-    look a second on the test's clock: the words come once it has spun five seconds, while it
-    still waits."""
+    """The Activities page, spinning since the watch was opened ten seconds before, is chosen
+    while it waits behind the Updates page, whose work waits for the server; the watch's USB
+    requests grow. The page retries its reading, which keeps its beginning, and looks at the
+    device, each look a second on the test's clock: the words come at the first verdict (the
+    look after the one that takes the count), while it still waits."""
     from gio_fake import UsbCount
 
     from openexpress.device import gio_storage
@@ -1169,17 +1170,23 @@ def test_a_page_waiting_behind_another_work_says_that_the_device_is_busy(over_gv
     win, s = over_gvfs({}, looked_at)
     sec = win.sections["activities"]
     wait(lambda: not win.busy and win.session is s, "the opening")
+    now[0] += 10.0
     asked, released = _held_update_check(monkeypatch, s)
     win.select_section("updates")
     wait(asked.is_set, "the work of the Updates page asking the server")
     win.select_section("activities")
-    began = now[0]
-    wait(lambda: busy_words(sec), "the words under the title of the waiting page")
-    spun, waiting = now[0] - began, sec.stack.get_visible_child_name() == "loading"
+    began, said = now[0], []  # how long it had been shown, and whether it waited, as words came
+
+    def words_came():
+        if not said and busy_words(sec):
+            said.append((now[0] - began, sec.stack.get_visible_child_name() == "loading"))
+        return bool(said)
+
+    wait(words_came, "the words under the title of the waiting page")
     released.set()
     wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy,
          "the page read")
-    assert waiting and 5 <= spun <= 6, spun
+    assert said == [(2.0, True)], said
 
 
 def test_a_page_chosen_again_while_it_reads_is_read_once(over_gvfs, monkeypatch, caplog):
