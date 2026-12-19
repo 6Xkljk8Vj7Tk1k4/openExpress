@@ -879,6 +879,20 @@ def test_the_page_chosen_while_another_task_runs(review, shape, width, language)
         agree(r, s)
 
 
+def test_the_first_connection_says_the_version_written_within_its_second(review, clock):
+    """A watch connected here for the first time, part of a second past noon; its line of the
+    device log, written at once, has whole seconds. Its first connection says its version."""
+    from gi.repository import Adw
+
+    clock.current += timedelta(milliseconds=400)
+    r = review("en", WIDE)
+    s = plug(r, "watch")
+    status_page(r)
+    said = [row.get_subtitle() for row in descendants(shown_page(r))
+            if isinstance(row, Adw.ActionRow) and row.get_title() == "First Connected Here"]
+    assert said == [f"2026-10-21 12:00\u00a0· software {s.device.software_version_str}"]
+
+
 # --- the Maps page: a map refused -------------------------------------------------------------
 
 # The made-up watch names Garmin/RegionMaps for its own files (REGION_COMPONENT) and its listing
