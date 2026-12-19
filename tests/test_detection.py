@@ -322,6 +322,9 @@ class Page:
     def show(self, state):
         self.state = state
 
+    def show_not_read(self):
+        self.show("loading")
+
     def set_empty(self, title, description, busy, icon=None):
         self.notices.append(title)
 
@@ -4684,6 +4687,9 @@ class FakeSection:
 
     def show(self, name):
         self.state = name
+
+    def show_not_read(self):
+        self.show("loading")
 
     def set_empty(self, *notice, icon=None):
         self.empty = notice

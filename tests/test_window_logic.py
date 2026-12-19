@@ -14,6 +14,9 @@ class _Sec:
     def show(self, name):
         self.shown.append(name)
 
+    def show_not_read(self):
+        self.show("loading")
+
     def show_error(self, text):
         self.errors.append(text)
 

@@ -1206,6 +1206,42 @@ def test_a_page_that_waits_says_that_the_device_is_busy_then_the_words_go(over_g
     assert busy_words(sec) == ""
 
 
+def test_the_words_count_from_the_reading_of_the_page_not_from_the_opening(over_gvfs,
+                                                                           monkeypatch):
+    """Activities is chosen a minute after the watch was opened and reads it, its listings held,
+    while the watch is busy: the words come five seconds into this reading, not before."""
+    import threading
+
+    from gio_fake import HeldListings, UsbCount
+
+    from openexpress.device import gio_storage
+    from openexpress.gui import device_page
+
+    monkeypatch.setattr(gio_storage, "STALL_S", 600.0)  # the limit is not what this is about
+    monkeypatch.setattr(device_page, "BUSY_LOOK_MS", 10**8)  # the test looks, as the timer would
+    now = [1000.0]
+    monkeypatch.setattr(gio_storage, "_clock", lambda: now[0])
+    released = threading.Event()
+    held = HeldListings(released, holding=False)  # the opening is read at once
+    win, s = over_gvfs(held, UsbCount())
+    sec = win.sections["activities"]
+    wait(lambda: not win.busy and win.session is s, "the opening")
+    now[0] += 60.0
+    held.holding = True
+    win.select_section("activities")
+    wait(lambda: sec.stack.get_visible_child_name() == "loading" and held.given,
+         "the page reading, a listing held")
+    words = []
+    for _second in range(6):
+        now[0] += 1.0
+        sec._busy_look()
+        words.append(busy_words(sec))
+    released.set()
+    wait(lambda: sec.stack.get_visible_child_name() == "content" and not win.busy,
+         "the page read")
+    assert words == [""] * 4 + [BUSY] * 2
+
+
 def _held_update_check(monkeypatch, s):
     """The server's answer to the Updates page held: (asked, released), asked set once the
     server is asked, the answer given once the test sets released."""
@@ -1290,6 +1326,24 @@ def _behind_the_updates(over_gvfs, monkeypatch, caplog):
     win.load_section("updates")
     wait(asked.is_set, "the work of the Updates page asking the server")
     return win, released
+
+
+def test_a_page_that_waits_says_only_that_in_the_log(over_gvfs, monkeypatch, caplog):
+    """Maps is chosen while the Updates page's work waits for the server: its one line in the log
+    says that it waits, none that a reading is on the screen."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="openexpress.gui.device_page")
+    win, released = _behind_the_updates(over_gvfs, monkeypatch, caplog)
+    sec = win.sections["maps"]
+    win.select_section("maps")
+    wait(lambda: sec.stack.get_mapped() and sec.stack.get_visible_child_name() == "waiting",
+         "Maps waiting on the screen")
+    said = [r.getMessage() for r in caplog.records
+            if r.name == "openexpress.gui.device_page" and r.getMessage().startswith("maps: ")]
+    released.set()
+    wait(lambda: "MainWindow.load_maps" in _tasks(caplog) and not win.busy, "Maps read")
+    assert said == ["maps: waits for another operation"]
 
 
 def test_after_a_work_the_page_on_the_screen_is_read_first(over_gvfs, monkeypatch, caplog):

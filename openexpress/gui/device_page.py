@@ -785,9 +785,9 @@ def device_busy(win) -> bool:
     return gio_storage.device_busy(getattr(storage, "usb", None))
 
 
-def _reading_shown(section, stack) -> None:
+def _reading_shown(section) -> None:
     """The page of `section` shown while it reads: the device is looked at again."""
-    if (section is not None and stack.get_visible_child_name() == "loading"
+    if (section is not None and section._reading_began is not None
             and not section._busy_timer):
         section._busy_begin()
 
@@ -854,9 +854,9 @@ class Section:
         # Until the first detection finishes we don't know yet whether a watch is connected.
         self.stack.set_visible_child_name("loading")
         # A reading shown again (its page chosen while it reads) is looked at again. The handler
-        # keeps no widget of the page: the section by a weak reference, the stack from the signal.
+        # keeps no widget of the page: the section by a weak reference.
         section = weakref.ref(self)
-        self.stack.connect("map", lambda stack: _reading_shown(section(), stack))
+        self.stack.connect("map", lambda _stack: _reading_shown(section()))
         self.stack.connect("unmap", lambda _stack: _reading_hidden(section()))
         self.groups: list[Adw.PreferencesGroup] = []
 
@@ -889,6 +889,12 @@ class Section:
             if not self._busy_timer:
                 self._busy_begin()
 
+    def show_not_read(self) -> None:
+        """The spinner of a page not read yet. No reading of it began: the words of a busy device
+        count from its own, and the log says that one only."""
+        self._busy_end()
+        self.stack.set_visible_child_name("loading")
+
     def _busy_begin(self) -> None:
         """While a reading is on the screen the device is looked at every BUSY_LOOK_MS; once the
         reading has spun BUSY_SAID_AFTER_S and the device is busy, the words of device_busy_text
@@ -899,10 +905,8 @@ class Section:
         self._busy_timer = GLib.timeout_add(BUSY_LOOK_MS, self._busy_look)
 
     def _busy_look(self) -> bool:
-        began = self._reading_began  # None: the spinner before the first detection
-        if (began is not None and not self.busy_words.get_visible()
-                and device_busy(self.stack.get_root())
-                and gio_storage._clock() - began >= BUSY_SAID_AFTER_S):
+        if (not self.busy_words.get_visible() and device_busy(self.stack.get_root())
+                and gio_storage._clock() - self._reading_began >= BUSY_SAID_AFTER_S):
             self.busy_words.set_label(device_busy_text())  # in the language of now
             self.busy_words.set_visible(True)
             log.info("%s: the device is busy, said under the title of the reading", self.key)
@@ -1084,7 +1088,10 @@ class DevicePage:
         for sec in self.sections.values():
             sec.loaded = False
             sec.clear()
-            sec.show("empty" if self.session is None else "loading")
+            if self.session is None:
+                sec.show("empty")
+            else:
+                sec.show_not_read()
         self._update_banner()
         self._update_actions()
         show_log_reading(self)

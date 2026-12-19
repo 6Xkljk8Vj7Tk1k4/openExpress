@@ -1155,6 +1155,9 @@ def _refresh_window(page, device_root, maps_answers=(), updates_answers=()):
         def clear(self):
             pass
 
+        def show_not_read(self):
+            self.show("loading")
+
         def show(self, state):
             self.state = state
 

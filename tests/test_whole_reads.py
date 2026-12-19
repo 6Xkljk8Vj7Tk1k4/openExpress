@@ -536,6 +536,9 @@ def test_the_list_of_updates_is_shown_only_after_the_files_are_checked(monkeypat
         def show(self, what):
             shown.append(what)
 
+        def show_not_read(self):
+            self.show("loading")
+
         def clear(self):
             shown.append("cleared")
 
