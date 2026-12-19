@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 22:08+0100\n"
+"POT-Creation-Date: 2026-12-19 08:41+0100\n"
 "PO-Revision-Date: 2026-12-14 14:38+0000\n"
 "Last-Translator: 李奕寯 <eeeee@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Chinese (Traditional Han script) <https://hosted.weblate.org/"
@@ -1630,6 +1630,15 @@ msgid_plural "max. {count} apps, {size}"
 msgstr[0] ""
 msgstr[1] ""
 
+#. TRANSLATORS: `openexpress report --log`, before the log it prints between two lines of
+#. "~~~"; “Log” is the name of a field of the form on GitHub, not translated
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"Copy the block below, with both ~~~ lines, into a comment or the “Log” field "
+"of the form. It is filtered, but read it before you send it."
+msgstr ""
+
 #. TRANSLATORS: before the hints of `openexpress report` when no device could be opened
 #: openexpress/cli.py
 #, python-brace-format
@@ -1648,20 +1657,6 @@ msgstr ""
 msgid ""
 "This report contains no serial number, Unit ID or e-mail. Paste it into a "
 "device report: {url}"
-msgstr ""
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The end of the log is printed above. It is filtered, but read it before you "
-"send it."
-msgstr ""
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The log is not in the address: paste it into the “Log” field of the form or "
-"into a comment."
 msgstr ""
 
 #: openexpress/cli.py
@@ -2858,6 +2853,15 @@ msgid_plural ""
 "openexpress maps install NAME."
 msgstr[0] ""
 msgstr[1] ""
+
+#. TRANSLATORS: `openexpress --path DIR maps update --apply` and the like; --path is an
+#. option, not translated
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"With --path, maps are only checked; install or change them on the connected "
+"device."
+msgstr ""
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -4855,8 +4859,7 @@ msgid "Interrupted."
 msgstr ""
 
 #. TRANSLATORS: CLI, under the words of an error nobody foresaw; "openexpress report
-#. --log" is a command, not to be translated; it prints the address of a device report
-#. filled in and the log to paste into it
+#. --log" is a command, not to be translated; it prints the log and where to paste it
 #: openexpress/cli.py
 #, python-brace-format
 msgid ""
@@ -10094,6 +10097,13 @@ msgstr ""
 msgid "Ejecting the Device…"
 msgstr ""
 
+#. TRANSLATORS: on the bar at the bottom of a device's view, for a few seconds after it is
+#. connected: the program reads from the device the crashes it logged
+#: openexpress/gui/window_tasks.py
+#, python-brace-format
+msgid "Reading the Error Logs…"
+msgstr ""
+
 #. TRANSLATORS: under the words of an error nobody foresaw, in the window; {item}: the item
 #. of the main menu, "Report a Device or Problem…" in your language (put your language's
 #. quotation marks around it); "Attach the last log" is the check box of that dialog
@@ -10541,6 +10551,22 @@ msgstr[1] ""
 #: openexpress/gui/words.py
 #, python-brace-format
 msgid "{count} only in backups"
+msgstr ""
+
+#. TRANSLATORS: under the name of a page (such as "Activities") with a spinner, while the page
+#. waits for another task of the window (a sync, another page reading the device) to end before
+#. it reads the device; the bar at the bottom of the window says which task runs
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "Waiting for another operation to finish."
+msgstr ""
+
+#. TRANSLATORS: under "Reading Activities…" and the like, while a page reads the device and has
+#. to wait because the device is at work for something else (another program copies files to it,
+#. or a slow device); the reading goes on by itself
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "The device is busy, so this takes longer."
 msgstr ""
 
 #. TRANSLATORS: a banner of the window; {names}: the names of the devices, e.g.
