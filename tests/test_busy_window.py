@@ -132,17 +132,16 @@ def _text(buffer) -> str:
 
 
 @pytest.mark.needs_display
-def test_report_preview_does_not_keep_itself_alive(log_file):
+def test_report_preview_does_not_keep_itself_alive():
     """The "attach the log" switch does not refer to itself through its own handler, or
     the preview would outlive the dialog until Python next collected reference cycles."""
     import gc
     import weakref
 
+    from openexpress import report
     from openexpress.gui.app import MainWindow
 
     Gtk = _gtk()
-    log_file.parent.mkdir(parents=True)
-    log_file.write_text("a line of the log\n")
     gc.collect()
     gc.disable()
     try:
@@ -150,8 +149,7 @@ def test_report_preview_does_not_keep_itself_alive(log_file):
         switch, view = _find(box, Gtk.CheckButton), _find(box, Gtk.TextView)
         assert _text(buffer) == "### Device\n" and not switch.get_active()  # off by default
         switch.set_active(True)
-        assert _text(buffer) == (
-            "### Device\n\n### Log (last 1 lines)\n```\na line of the log\n```\n")
+        assert _text(buffer) == f"### Device\n\n### Log\n{report.log_block()}"
         switch.set_active(False)
         assert _text(buffer) == "### Device\n"
 

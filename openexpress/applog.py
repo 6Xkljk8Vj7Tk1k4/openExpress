@@ -379,21 +379,40 @@ def shown_path() -> str:
     return paths.shown_path(log_path())
 
 
-def tail(count: int = 200) -> list[str]:
-    """The last `count` lines of the log, redacted once more (the rules may have become
-    stricter since a line was written) and with plain spaces (a line written by an older
-    version may have hard ones). Empty when there is no log."""
-    lines: list[str] = []
+# The first line of a record in the log file (FORMAT): the part of the program, the run, what it
+# says. The lines of a traceback have none of it.
+_RECORD = re.compile(r"\d{4}-\d\d-\d\d [\d:,]+ (\w+)\[(\w+)\] \w+ \S+: (.*)")
+
+
+def last_runs(count: int, chars: int) -> tuple[list[str], int]:
+    """What a report takes of the log: the last two runs of the window (a user often starts it
+    again before reporting) and the last command or background watcher, never a run of
+    `openexpress report`. Returns the last `count` lines of them, of at most `chars` characters,
+    and how many lines before those are left out. The lines are redacted once more (the rules may
+    have become stricter since a line was written) and have plain spaces (a line written by an
+    older version may have hard ones)."""
+    said: list[tuple[str | None, str]] = []
+    roles: dict[str, str] = {}  # of each run, in the order they began
+    run = None
     path = log_path()
-    for file in (path, path.with_name(path.name + ".1")):  # the current file, then the one before
-        if len(lines) >= count:
-            break
+    for file in (path.with_name(path.name + ".1"), path):
         try:
             text = file.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        lines = text.splitlines() + lines
-    return [i18n.plain_spaces(redact(line)) for line in lines[-count:]]
+        for line in text.splitlines():
+            if record := _RECORD.match(line):
+                role, run, words = record.groups()
+                roles.setdefault(run, "report" if words.startswith("start: report") else role)
+            said.append((run, line))
+    windows = [r for r, role in roles.items() if role == "gui"]
+    others = [r for r, role in roles.items() if role not in ("gui", "report")]
+    chosen = {*windows[-2:], *others[-1:]}
+    lines = [line for r, line in said if r in chosen]
+    kept = [i18n.plain_spaces(redact(line)) for line in lines[-count:]]
+    while sum(len(line) + 1 for line in kept) > chars:
+        del kept[0]
+    return kept, len(lines) - len(kept)
 
 
 CRASH_NAME = "crash.log"

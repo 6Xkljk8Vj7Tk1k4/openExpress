@@ -118,11 +118,15 @@ openExpress keeps a log of what it does, to make problems easier to find:
   from with `--device-uri`) and the output of commands such as `openexpress info` do not.
 - **In a bug report:**
   - On the command line, `openexpress report` says where the log is; `openexpress report --log`
-    prints its last 200 lines instead, filtered once more, ready to paste into the form's “Log”
-    field or into a comment (the address it prints fills in the report).
+    prints the end of the log instead, filtered once more, as one block to paste into a comment or
+    the form's “Log” field. It does not open the device, so it works without one and with one that
+    stopped responding.
+  - The block has the last two runs of the window and the last command (or the background sync),
+    without the runs of `report` itself: at most 200 lines and 30,000 characters, under a line with
+    the version and the system. It says how many earlier lines are left out.
   - In the window, tick **Attach the last log** in **Report a Device or Problem…**; the preview
     shows the report with the log, as **Copy** copies it. **Open on GitHub** puts only the
-    report into the form and the same log lines into the clipboard, to paste into the form's
+    report into the form and the same block into the clipboard, to paste into the form's
     “Log” field or into a comment: the log never goes into the address.
   - The log comes between two `~~~` lines, so that GitHub shows it as code in a comment too.
     Read it before you send it.

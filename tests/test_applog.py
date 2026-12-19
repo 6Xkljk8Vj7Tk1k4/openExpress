@@ -131,7 +131,7 @@ def test_addresses_other_than_web_and_device_ones_are_hidden():
 @pytest.mark.parametrize("text", [GIO_COPY_ERROR, *(s[1] for s in SECRETS)])
 def test_a_redacted_line_stays_the_same_when_it_is_redacted_again(text):
     once = applog.redact(text)
-    assert applog.redact(once) == once  # `tail()` filters the lines of the file once more
+    assert applog.redact(once) == once  # `last_runs()` filters the lines of the file once more
 
 
 LONG = 2_000_000  # characters: a server's answer or a program's error output without a space
@@ -163,10 +163,12 @@ def test_an_address_with_the_longest_name_is_hidden_whole():
 
 def test_a_line_written_before_the_rule_is_hidden_when_the_log_is_attached(log_file):
     log_file.parent.mkdir(parents=True)
-    log_file.write_text(f"old line: {GIO_COPY_ERROR}\n", encoding="utf-8")
-    assert applog.tail() == [applog.redact(f"old line: {GIO_COPY_ERROR}")]
+    line = f"2026-12-20 10:00:00,000 gui[0a01] INFO openexpress.cli: {GIO_COPY_ERROR}"
+    log_file.write_text(line + "\n", encoding="utf-8")
+    lines, _left_out = applog.last_runs(200, 30_000)
+    assert lines == [applog.redact(line)]
     for private in ("someone", "STICK", "Jantar", "01.mp3"):
-        assert private not in applog.tail()[0]
+        assert private not in lines[0]
 
 
 def test_the_system_user_name_is_hidden_as_a_whole_word(monkeypatch):
@@ -826,5 +828,5 @@ def test_report_log_keeps_the_markers(log_file, device_root, capsys):
     assert main(["--path", str(device_root), "info"]) == 0
     capsys.readouterr()
     assert main(["--path", str(device_root), "report", "--log"]) == 0
-    log_part = capsys.readouterr().out  # the log alone (report.form_log)
+    log_part = capsys.readouterr().out  # the log alone (report.log_block)
     assert f" cli[{applog.RUN}] INFO openexpress.cli: start: info --path (" in log_part
