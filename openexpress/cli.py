@@ -2507,6 +2507,13 @@ def cmd_maps(args) -> int:
             ownmaps.check_local(Path(args.file), args.name)
     client = GarminClient(Settings.load())
     own = args.maps_cmd == "add" or (args.maps_cmd == "remove" and args.own)
+    if args.path and getattr(args, "apply", False) and not own:
+        # Which way Garmin installs a device's maps only unit-info tells, and a folder has none:
+        # the universal way could write maps a device of another way cannot take.
+        # TRANSLATORS: `openexpress --path DIR maps update --apply` and the like; --path is an
+        # option, not translated
+        raise mp.MapError(_("With --path, maps are only checked; install or change them on the "
+                            "connected device."))
     st, dev, all_maps, listed = _load_maps(args, client, own=own)
     if args.maps_cmd == "add":
         return _maps_add(args, dev, st, all_maps)

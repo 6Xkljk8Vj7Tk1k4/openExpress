@@ -5,7 +5,7 @@ import logging
 
 import pytest
 import requests
-from fakes import MapServer, map_pauses, offered_map
+from fakes import MapServer, map_pauses, offered_map, on_the_device
 
 from openexpress import answers
 from openexpress.cli import main
@@ -16,9 +16,12 @@ NORTH = "Made-up North"
 
 
 @pytest.fixture
-def served(monkeypatch, xdg):
-    """served(server): the command line asks `server`, and is set up to download maps."""
+def served(monkeypatch, xdg, device_root):
+    """served(server): the command line asks `server`, and is set up to download maps to the
+    made-up device."""
     from openexpress import connect, settings
+
+    on_the_device(monkeypatch, device_root)
 
     def serve(server):
         monkeypatch.setattr(connect, "user_agent_session", lambda: server)
@@ -39,10 +42,10 @@ def test_an_activation_names_the_map_in_garmin_express_s_three_fields(served, de
     in lower case."""
     server = served(MapServer([offered_map(NORTH, [IMAGE, NAMES])]).holds(IMAGE, NAMES))
     if from_disk:
-        assert main(["--path", str(device_root), "maps", "--all"]) == 0
+        assert main(["maps", "--all"]) == 0
         answers.ANSWERS.clear()  # the next command is another process
         assert server.asked == ["maps"]
-    assert main(["--path", str(device_root), "maps", "install", NORTH, "--apply"]) == 0
+    assert main(["maps", "install", NORTH, "--apply"]) == 0
     assert server.asked.count("maps") == 1
     (body,) = server.activated
     assert body["installedMaps"] == [{"regionPartNumber": "region of Made-up North",
@@ -56,7 +59,7 @@ def test_an_activation_leaves_out_an_empty_field_and_any_other(served, device_ro
     offer = offered_map(NORTH, [IMAGE])
     offer["installOptions"][0]["identifier"].update(activationRequestCode=None, somethingElse="x")
     server = served(MapServer([offer]).holds(IMAGE))
-    assert main(["--path", str(device_root), "maps", "install", NORTH, "--apply"]) == 0
+    assert main(["maps", "install", NORTH, "--apply"]) == 0
     (body,) = server.activated
     assert body["installedMaps"] == [{"regionPartNumber": "region of Made-up North",
                                       "mapImagePartNumber": "006-D9001-20"}]
@@ -74,8 +77,8 @@ def _files(root) -> dict:
             if p.is_file()}
 
 
-def _install(root) -> int:
-    return main(["--path", str(root), "maps", "install", NORTH, "--apply"])
+def _install() -> int:
+    return main(["maps", "install", NORTH, "--apply"])
 
 
 def test_an_activation_that_fails_twice_is_tried_again_and_the_map_installed(
@@ -86,7 +89,7 @@ def test_an_activation_that_fails_twice_is_tried_again_and_the_map_installed(
     server = served(MapServer([offered_map(NORTH, [IMAGE, NAMES])],
                               activations=[500, 500, None]).holds(IMAGE, NAMES))
     with caplog.at_level(logging.INFO, logger="openexpress.maps"):
-        assert _install(device_root) == 0
+        assert _install() == 0
     assert len(server.activated) == 3 and pauses == [5, 5]
     assert server.activated[0] == server.activated[1] == server.activated[2]
     for path, _part, data in (IMAGE, NAMES):
@@ -114,22 +117,21 @@ def test_an_activation_that_always_fails_is_tried_four_times_and_changes_nothing
     server = served(MapServer([offered_map(NORTH, [IMAGE, NAMES])],
                               activations=[answer]).holds(IMAGE, NAMES))
     before = _files(device_root)
-    assert _install(device_root) == 1
+    assert _install() == 1
     assert server.asked == ["maps", "get D9001020B.typ", *["activate"] * 4]
     assert pauses == [5, 5, 5]
     assert _files(device_root) == before
     assert capsys.readouterr().err.splitlines()[-1] == f"Error: {NOT_ACTIVATED.format(why)}"
     server.activations = [None]
     server.asked.clear()
-    assert _install(device_root) == 0
+    assert _install() == 0
     assert server.asked == ["activate", "get D9001020A.img"]
 
 
 def test_an_activation_that_fails_is_said_in_polish(served, device_root, monkeypatch, capsys):
     map_pauses(monkeypatch)
     served(MapServer([offered_map(NORTH, [IMAGE])], activations=[500]).holds(IMAGE))
-    assert main(["--lang", "pl", "--path", str(device_root), "maps", "install", NORTH,
-                 "--apply"]) == 1
+    assert main(["--lang", "pl", "maps", "install", NORTH, "--apply"]) == 1
     assert capsys.readouterr().err.splitlines()[-1] == (
         "Błąd: Serwer Garmina nie aktywował mapy (Aktywacja mapy: błąd serwera (HTTP 500)). Na "
         "urządzeniu nic się nie zmieniło, a to, co pobrano, zostaje. Spróbuj ponownie później.")
@@ -141,7 +143,7 @@ def test_ctrl_c_in_the_pause_between_two_tries_stops_at_once(served, device_root
     server = served(MapServer([offered_map(NORTH, [IMAGE, NAMES])],
                               activations=[500]).holds(IMAGE, NAMES))
     before = _files(device_root)
-    assert _install(device_root) == 130
+    assert _install() == 130
     assert len(server.activated) == 1 and pauses == [5]
     assert _files(device_root) == before
 
@@ -151,7 +153,7 @@ def test_an_activation_without_an_unlock_file_is_not_tried_again(served, device_
     pauses = map_pauses(monkeypatch)
     server = served(MapServer([offered_map(NORTH, [IMAGE])],
                               activations=[b'{"unlocks": []}']).holds(IMAGE))
-    assert _install(device_root) == 0
+    assert _install() == 0
     assert len(server.activated) == 1 and pauses == []
 
 
@@ -174,8 +176,8 @@ def two_updates(served, device_root):
             IMAGE, NAMES, SOUTH_IMAGE))
 
 
-def _update(root) -> int:
-    return main(["--path", str(root), "maps", "update", "--apply"])
+def _update() -> int:
+    return main(["maps", "update", "--apply"])
 
 
 def test_an_update_of_every_map_goes_on_after_one_that_is_not_activated(
@@ -184,7 +186,7 @@ def test_an_update_of_every_map_goes_on_after_one_that_is_not_activated(
     next map is updated; the exit code says not all went well."""
     map_pauses(monkeypatch)
     two_updates.activations = [500, 500, 500, 500, None]
-    assert _update(device_root) == 1
+    assert _update() == 1
     garmin = device_root / "GARMIN"
     assert (garmin / "D9001019A.img").read_bytes() == NORTH_OLD[2]
     assert not (garmin / "D9001020A.img").exists() and not (garmin / "D9001020B.typ").exists()
@@ -203,12 +205,12 @@ def test_an_update_of_every_map_stops_at_any_other_error(two_updates, device_roo
     map_pauses(monkeypatch)
     two_updates.files["D9001020A.img"] = requests.ConnectionError("made up")
     before = _files(device_root)
-    assert _update(device_root) == 1
+    assert _update() == 1
     assert "Could not download the file" in capsys.readouterr().err
     assert _files(device_root) == before and "get D9003020A.img" not in two_updates.asked
 
 
 def test_an_update_of_every_map_that_goes_well_has_the_exit_code_0(two_updates, device_root):
-    assert _update(device_root) == 0
+    assert _update() == 0
     assert two_updates.asked == ["maps", "get D9001020B.typ", "activate", "get D9001020A.img",
                                  "get D9003020A.img", "activate"]

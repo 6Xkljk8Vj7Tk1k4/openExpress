@@ -66,7 +66,9 @@ Options before the command:
 - `--no-wait`: fail at once instead of waiting for a device that is starting (see below);
 - `--device-uri URI`: one MTP device when several are connected;
 - `--path DIR`: a folder with a copy of a device's files instead of a device (`diagnostics`
-  keeps what it copies of it apart from the device's own records);
+  keeps what it copies of it apart from the device's own records; `maps` only checks it, and
+  refuses `--apply`, as which way Garmin installs a device's maps only the connected device
+  tells);
 - `--version`.
 
 `--no-wait`, `--device-uri` and `--path` also go after a command that opens a device

@@ -861,6 +861,21 @@ def widget_tree(w, opaque: tuple = ()) -> dict:
     return said
 
 
+def on_the_device(monkeypatch, root, map_update_type: str = "Universal") -> None:
+    """`openexpress` commands without --path open the made-up device whose files are under
+    `root` as a device connected now, and unit-info gives it `map_update_type`: what a map
+    command writes goes there (with --path, a folder, maps are only checked)."""
+    from openexpress import cli
+    from openexpress.connect import GarminClient, lower_keys
+    from openexpress.device.storage import LocalStorage
+
+    found = cli.open_storage
+    monkeypatch.setattr(cli, "open_storage",
+                        lambda args: found(args) if args.path else LocalStorage(root))
+    monkeypatch.setattr(GarminClient, "unit_info", lambda self, unit_id, part_number: lower_keys(
+        {"mapUpdateType": map_update_type}))
+
+
 def busy_words(section) -> str:
     """The words a page of the device view says under its title while it reads a busy device,
     as the user sees them (a label shown on its loading page); "" when it says none."""

@@ -2854,6 +2854,15 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
+#. TRANSLATORS: `openexpress --path DIR maps update --apply` and the like; --path is an
+#. option, not translated
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"With --path, maps are only checked; install or change them on the connected "
+"device."
+msgstr ""
+
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Maps for {device} (all):"

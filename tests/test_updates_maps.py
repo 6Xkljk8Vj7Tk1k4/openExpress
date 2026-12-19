@@ -7,7 +7,7 @@ import threading
 
 import pytest
 import requests
-from fakes import RunNow, descendants, device_session, in_language, maps_window
+from fakes import RunNow, descendants, device_session, in_language, maps_window, on_the_device
 from fakes import children as _children
 from fakes import window as stand_in
 
@@ -532,16 +532,17 @@ def test_maps_page_with_maps_that_cannot_be_read(device_root):
 def test_maps_command_on_a_device_without_maps(device_root, xdg, monkeypatch, capsys):
     from openexpress.cli import main
 
+    on_the_device(monkeypatch, device_root)
     asked = answer_with(monkeypatch, body=json.dumps(NO_MAPS).encode())
     before = device_files(device_root)
     for argv in (["maps"], ["maps", "--all"], ["maps", "update"], ["maps", "update", "--apply"]):
-        assert main(["--path", str(device_root), *argv]) == 0, argv
+        assert main(argv) == 0, argv
         captured = capsys.readouterr()
         # One message: no empty heading, no "0 more maps", no "up to date".
         assert captured.out.strip() == NO_MAPS_TEXT, argv
     for argv in (["install", "Japan"], ["install", "Japan", "--apply"],
                  ["remove", "Japan"], ["remove", "Japan", "--apply"]):
-        assert main(["--path", str(device_root), "maps", *argv]) == 1, argv
+        assert main(["maps", *argv]) == 1, argv
         captured = capsys.readouterr()
         assert captured.err.strip() == "Error: " + NO_MAPS_TEXT and captured.out == ""
     # Only the map check was asked for, once (its answer is kept an hour: answers), and
@@ -597,9 +598,10 @@ def test_maps_command_does_not_say_no_maps_when_the_check_fails(
         status, body, error, device_root, xdg, monkeypatch, capsys):
     from openexpress.cli import main
 
+    on_the_device(monkeypatch, device_root)
     answer_with(monkeypatch, status, body, error)
     for argv in (["maps"], ["maps", "update"], ["maps", "install", "Japan", "--apply"]):
-        assert main(["--path", str(device_root), *argv]) == 1, argv
+        assert main(argv) == 1, argv
         captured = capsys.readouterr()
         assert NO_MAPS_TEXT not in captured.out + captured.err
         assert captured.out == "" and "up to date" not in captured.err
@@ -863,12 +865,13 @@ def test_maps_remove_refuses_at_once_a_map_that_cannot_be_removed(
         apply, server, device_root, xdg, monkeypatch, capsys):
     from openexpress.cli import main
 
+    on_the_device(monkeypatch, device_root)
     answer = maps_response(server)
     answer["maps"][0]["canuninstall"] = False  # TopoActive West
     answer_with(monkeypatch, body=json.dumps(answer).encode())
     west_files(device_root)
     before = device_files(device_root)
-    assert main(["--path", str(device_root), "maps", "remove", "West", *apply]) == 1
+    assert main(["maps", "remove", "West", *apply]) == 1
     captured = capsys.readouterr()
     # An error, and nothing before it: no "Removing map …", no list of files.
     assert captured.out == ""
@@ -880,14 +883,15 @@ def test_maps_remove_still_lists_and_removes_a_map_that_can_be_removed(
         server, device_root, xdg, monkeypatch, capsys):
     from openexpress.cli import main
 
+    on_the_device(monkeypatch, device_root)
     answer_with(monkeypatch, body=json.dumps(maps_response(server)).encode())
     west_files(device_root)
     before = device_files(device_root)
-    assert main(["--path", str(device_root), "maps", "remove", "West"]) == 0
+    assert main(["maps", "remove", "West"]) == 0
     out = capsys.readouterr().out
     assert "Removing map TopoActive West: 2 files" in out and "  - Garmin/W.img" in out
     assert "Dry run: nothing was changed. Add --apply." in out and device_files(device_root) == before
-    assert main(["--path", str(device_root), "maps", "remove", "West", "--apply"]) == 0
+    assert main(["maps", "remove", "West", "--apply"]) == 0
     assert "Removed 2 files." in capsys.readouterr().out
     # The file shared with another map stays.
     assert [name for name, _size in device_files(device_root) if name.startswith("Garmin/")] == [
@@ -1693,11 +1697,12 @@ def test_the_maps_command_says_when_the_map_is_loaded(server, device_root, xdg, 
                                                       capsys):
     from openexpress import cli
 
+    on_the_device(monkeypatch, device_root)
     answer_with(monkeypatch, body=json.dumps(maps_response(server)).encode())
     monkeypatch.setattr(cli, "_url_salt", lambda: "salt")
     monkeypatch.setattr(maps, "install", lambda *a, **kw: maps.MapReport(
         written=["GARMIN/J.img"], unlocks=["GARMIN/J.gma"]))
-    assert cli.main(["--path", str(device_root), "maps", "install", "Japan", "--apply"]) == 0
+    assert cli.main(["maps", "install", "Japan", "--apply"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[-3:] == ["Wrote 1 map file.", "Unlock files written: 1",
                         "The map will be loaded after the device is unplugged."]
@@ -1873,10 +1878,11 @@ def test_the_command_line_says_why_a_map_cannot_be_installed(server, device_root
                                                               monkeypatch, capsys, how, text):
     from openexpress import cli
 
+    on_the_device(monkeypatch, device_root)
     answer_with(monkeypatch, body=json.dumps(_japan_answer(server, how)).encode())
     monkeypatch.setattr(cli, "_url_salt", lambda: "salt")
     before = device_files(device_root)
-    assert cli.main(["--path", str(device_root), "maps", "install", "Japan", "--apply"]) == 1
+    assert cli.main(["maps", "install", "Japan", "--apply"]) == 1
     assert text in capsys.readouterr().err
     assert device_files(device_root) == before
 
@@ -2420,13 +2426,14 @@ def test_the_files_written_each_count_in_its_own_words(server, device_root, xdg,
     agree with two numbers ("1 unlock files")."""
     from openexpress import cli, i18n
 
+    on_the_device(monkeypatch, device_root)
     answer_with(monkeypatch, body=json.dumps(maps_response(server)).encode())
     monkeypatch.setattr(cli, "_url_salt", lambda: "salt")
     monkeypatch.setattr(maps, "install", lambda *a, **kw: maps.MapReport(
         written=[f"GARMIN/J{n}.img" for n in range(written)],
         unlocks=[f"GARMIN/J{n}.gma" for n in range(unlocks)]))
     try:
-        code = cli.main(["--lang", language, "--path", str(device_root), "maps", "install",
+        code = cli.main(["--lang", language, "maps", "install",
                          "Japan", "--apply"])
     finally:
         i18n.setup("en")

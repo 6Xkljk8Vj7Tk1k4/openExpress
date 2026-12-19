@@ -3147,6 +3147,17 @@ msgstr[2] ""
 "{count} map jest niekompletnych na urządzeniu; zainstaluj je ponownie "
 "poleceniem openexpress maps install NAZWA."
 
+#. TRANSLATORS: `openexpress --path DIR maps update --apply` and the like; --path is an
+#. option, not translated
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"With --path, maps are only checked; install or change them on the connected "
+"device."
+msgstr ""
+"Z --path mapy są tylko sprawdzane; instaluj je i zmieniaj na podłączonym "
+"urządzeniu."
+
 #: openexpress/cli.py
 #, python-brace-format
 msgid "Maps for {device} (all):"

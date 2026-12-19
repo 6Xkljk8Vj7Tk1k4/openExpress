@@ -8,7 +8,7 @@ import re
 from datetime import timedelta
 
 import pytest
-from fakes import MapServer, img_header, listed_files, offered_map, xml_with
+from fakes import MapServer, img_header, listed_files, offered_map, on_the_device, xml_with
 
 from openexpress import answers, applog
 from openexpress.cli import main
@@ -29,11 +29,12 @@ def listed(monkeypatch, xdg, device_root, capsys):
     from openexpress import connect
 
     (device_root / "GARMIN" / "D9001019A.img").write_bytes(OLD[0][2])
+    on_the_device(monkeypatch, device_root)
 
     def command(*more) -> str:
         answers.ANSWERS.clear()
         capsys.readouterr()
-        assert main(["--path", str(device_root), "maps", *more]) == 0
+        assert main(["maps", *more]) == 0
         return "".join(line for line in capsys.readouterr().out.splitlines(keepends=True)
                        if not line.startswith("Free space on the device"))
 
@@ -111,12 +112,14 @@ def asked(monkeypatch, xdg, device_root):
     asked.server: the server of the last one."""
     from openexpress import connect, settings
 
+    on_the_device(monkeypatch, device_root)
+
     def command(catalog, *more, holds=()) -> int:
         command.server = MapServer(catalog).holds(*OLD, TYPES, *SOUTH_FILES, *holds)
         monkeypatch.setattr(connect, "user_agent_session", lambda: command.server)
         settings.save_consumer(settings.Consumer("made-up-key", "made-up-secret", "madeupsalt"))
         answers.ANSWERS.clear()
-        return main(["--path", str(device_root), "maps", *more])
+        return main(["maps", *more])
 
     return command
 
