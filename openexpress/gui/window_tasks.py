@@ -4,14 +4,13 @@
 work in the background (in_background), toasts and error messages, the action buttons. The
 functions: the widgets of a page (still_in_window, wrapping_row, trash_button, show_working,
 row_label), the free space of the device read again after a task that writes to it
-(read_space, render_space, refresh_space), the bar at the bottom in the column of the pages
-(bottom_bar, page_column), the name of a task in the log (task_name), the
-collection of reference cycles after it (collect_garbage), an error nobody expected, in
-the log (log_unexpected), the questions and messages of the window, which close as
-Cancel (confirm, Answer, inform), one file of this computer chosen (choose_local_file), a
-switch of a setting saved or put back with why (switch_saved, not_saved_text), and a line of a
-page told with the age of the answer of Garmin's update server it comes from (show_aged,
-aged_lines_again, show_line).
+(read_space, render_space, refresh_space), the bar at the bottom (bottom_bar), the name of a
+task in the log (task_name), the collection of reference cycles after it (collect_garbage), an
+error nobody expected, in the log (log_unexpected), the questions and messages of the window,
+which close as Cancel (confirm, Answer, inform), one file of this computer chosen
+(choose_local_file), a switch of a setting saved or put back with why (switch_saved,
+not_saved_text), and a line of a page told with the age of the answer of Garmin's update server
+it comes from (show_aged, aged_lines_again, show_line).
 
 Has: the task under way (busy, _waiting, _task_lets_close, _reporter), the action buttons, the
 questions open that hold what the window starts by itself (_questions_open, _after_question), and
@@ -198,29 +197,16 @@ def new_spinner() -> Gtk.Widget:
     return Adw.Spinner() if hasattr(Adw, "Spinner") else Gtk.Spinner(spinning=True)
 
 
-def page_column(child) -> Adw.Clamp:
-    """`child` in the column of a page (Adw.PreferencesPage) at every width of the window:
-    the clamp of that page's own width (read from one, so that it follows libadwaita)."""
-    page_clamp = next((w for w in descendants(Adw.PreferencesPage())
-                       if isinstance(w, Adw.Clamp)), None)
-    column = Adw.Clamp(child=child, maximum_size=600, tightening_threshold=400)
-    if page_clamp is not None:
-        column.set_maximum_size(page_clamp.get_maximum_size())
-        column.set_tightening_threshold(page_clamp.get_tightening_threshold())
-        column.set_unit(page_clamp.get_unit())
-    return column
-
-
 def bottom_bar(indicator, words, button) -> Gtk.Revealer:
-    """The bar at the bottom of a device's view, in the column of the pages above it: the
-    spinner (`indicator`), the words and the bar of the task (`words`) and Stop Waiting
-    (`button`), each where the groups of a page begin and end. Shown by set_reveal_child."""
+    """The bar at the bottom of a device's view, as wide as the view whatever the page above it
+    shows: the spinner (`indicator`), the words and the bar of the task (`words`) and Stop
+    Waiting (`button`). Shown by set_reveal_child."""
     row = Gtk.Box(spacing=6, margin_start=PAGE_SIDE, margin_end=PAGE_SIDE, margin_top=6,
                   margin_bottom=6)
     row.append(indicator)
     row.append(words)
     row.append(button)
-    return Gtk.Revealer(child=page_column(row), reveal_child=False,
+    return Gtk.Revealer(child=row, reveal_child=False,
                         transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
 
 

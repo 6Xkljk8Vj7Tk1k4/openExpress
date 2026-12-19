@@ -452,7 +452,6 @@ class MainWindow(TaskRunner, DeviceDetection, StartWindow, DevicePage, MapsPage,
         self.stop_wait_button = Gtk.Button(label=_("Stop Waiting"), valign=Gtk.Align.CENTER,
                                            visible=False)
         self.stop_wait_button.connect("clicked", lambda _b: stop_waiting(self))
-        # In the column of the pages above it, at every width (window_tasks.bottom_bar).
         self.action_bar = bottom_bar(self.busy_spinner, box, self.stop_wait_button)
         content_view.add_bottom_bar(self.action_bar)
         # A surface of its own over the page: what goes on under it reads as scrolled, not as
