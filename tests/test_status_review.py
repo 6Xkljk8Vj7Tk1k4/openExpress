@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 import requests
-from conftest import DEVICE_XML
+from conftest import DEVICE_XML, NOON
 from fakes import (
     REGION_COMPONENT,
     MapServer,
@@ -79,7 +79,7 @@ SUBTITLE_AT_LEAST = 160
 CAPACITY = 1_000_000_000
 SYSTEM = 200_000_000  # what the device's own files take besides those listed
 COPY_LIMIT = 100_000  # the copies before a removal: a dump larger than this goes without one
-NOW = time.time()
+NOW = NOON.timestamp()  # of the made-up clock (the fixture clock), which the review goes by
 
 # A file of the folder of dumps that is no dump: never shown, counted or removed.
 FOREIGN = ("Garmin/Debug/dump/notes.txt", 50, 1)
@@ -204,10 +204,12 @@ def not_installed(storage, device) -> list:
 
 
 @pytest.fixture
-def review(monkeypatch, tmp_path, in_the_window):
+def review(monkeypatch, tmp_path, in_the_window, clock):
     """The real window as the program builds it, in the language and width asked for; devices
-    "plugged in" (the detection gives their session), questions answered as a click does."""
-    from gi.repository import Gtk
+    "plugged in" (the detection gives their session), questions answered as a click does. Two
+    runs give the same pictures: the time is the made-up clock's, dialogs and toasts come
+    without their animation, spinners stand still."""
+    from gi.repository import Adw, Gtk
 
     from openexpress import freeing, i18n
     from openexpress.gui import detection, window_tasks
@@ -238,9 +240,14 @@ def review(monkeypatch, tmp_path, in_the_window):
         return dialog
 
     in_the_window("confirm", confirm)
+    if hasattr(Adw, "SpinnerPaintable"):  # libadwaita 1.6
+        # A spinner turns with the widget it is given: one never shown keeps it still.
+        spinner, hidden = Adw.SpinnerPaintable.new, Gtk.Label()
+        monkeypatch.setattr(Adw.SpinnerPaintable, "new", lambda _widget: spinner(hidden))
+        in_the_window("new_spinner", lambda: Gtk.Image(paintable=spinner(hidden)))
     settings = Gtk.Settings.get_default()
     changed = {"gtk-font-name": FONT, "gtk-xft-dpi": 96 * 1024,
-               "gtk-decoration-layout": DECORATION}
+               "gtk-decoration-layout": DECORATION, "gtk-enable-animations": False}
     windows = []
 
     def make(language: str, width: int):
@@ -534,7 +541,7 @@ def check_said(r, facts, page, where: str) -> None:
 
     assert facts.errors_known, f"{where}: the error logs said not read"
     summary = words.status_summary(facts.crashes, facts.errors_known, facts.free,
-                                   facts.capacity, datetime.now())
+                                   facts.capacity, NOON)
     title = summary.title
     titles = [w.get_label() for w in descendants(page)
               if isinstance(w, Gtk.Label) and w.has_css_class("title-3")]
@@ -870,6 +877,20 @@ def test_the_page_chosen_while_another_task_runs(review, shape, width, language)
         assert not r.win.status_facts.device_busy and not sec.banner.get_revealed()
         check(r, said, "after-the-task", r.win.status_facts)
         agree(r, s)
+
+
+def test_the_first_connection_says_the_version_written_within_its_second(review, clock):
+    """A watch connected here for the first time, part of a second past noon; its line of the
+    device log, written at once, has whole seconds. Its first connection says its version."""
+    from gi.repository import Adw
+
+    clock.current += timedelta(milliseconds=400)
+    r = review("en", WIDE)
+    s = plug(r, "watch")
+    status_page(r)
+    said = [row.get_subtitle() for row in descendants(shown_page(r))
+            if isinstance(row, Adw.ActionRow) and row.get_title() == "First Connected Here"]
+    assert said == [f"2026-10-21 12:00\u00a0· software {s.device.software_version_str}"]
 
 
 # --- the Maps page: a map refused -------------------------------------------------------------
@@ -3027,7 +3048,7 @@ def test_garmins_servers_are_fine_while_an_activation_is_tried_again(review, mon
     (requests.ConnectionError("made up"), "offline", "No connection")],
     ids=["server-error", "no-network"])
 def test_garmins_servers_have_a_problem_once_the_last_try_of_an_activation_failed(
-        review, monkeypatch, answer, state, words):
+        review, clock, monkeypatch, answer, state, words):
     map_pauses(monkeypatch)
     server = MapServer([_north_update()], activations=[answer]).holds(*NORTH_NEW)
     r = review("en", WIDE)
@@ -3038,6 +3059,7 @@ def test_garmins_servers_have_a_problem_once_the_last_try_of_an_activation_faile
     def request(method, url, **kw):
         if "activate" in url:
             tries.append(list(states))  # the states before this try
+            clock.current += timedelta(seconds=1)  # after the last good answer
         return activate(method, url, **kw)
 
     monkeypatch.setattr(server, "request", request)

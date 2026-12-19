@@ -78,7 +78,8 @@ def events(found: list[crashes.Crash], lines: list[dict],
                              previous=before["software"]))
     if first_seen is not None:
         first = datetime.fromtimestamp(first_seen)
-        began = bool(lines) and timedelta(0) <= history.local_time(lines[0]) - first <= \
+        second = first.replace(microsecond=0)  # the log's lines have whole seconds
+        began = bool(lines) and timedelta(0) <= history.local_time(lines[0]) - second <= \
             FIRST_LINE_WITHIN
         out.append(Event("first", first, software=lines[0]["software"] if began else None))
     return sorted(out, key=lambda e: e.at, reverse=True)
