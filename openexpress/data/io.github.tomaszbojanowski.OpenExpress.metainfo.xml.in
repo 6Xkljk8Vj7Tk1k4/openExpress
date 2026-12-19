@@ -106,6 +106,28 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.19.0" date="2026-12-19">
+      <description translate="no">
+        <p>The window now says what it is waiting for, and no longer mistakes a busy device for one that
+        stopped responding.</p>
+        <ul>
+          <li><em>Pages that wait.</em> Pages read the device one at a time, the one you are looking at first.
+          A page whose turn has not come yet now says “Waiting for another operation to finish.”</li>
+          <li><em>A busy device.</em> While another program, such as the file manager, copies files to the
+          device, reading a page takes longer. The page now says so, and openExpress waits instead of saying
+          that the device stopped responding.</li>
+          <li><em>The bar at the bottom.</em> It now starts at the left edge of the page. It also says when
+          the device's error logs are being read, so that you know not to unplug it yet.</li>
+          <li><em>Reporting a problem.</em> openexpress report --log now prints one block to paste into a
+          report on GitHub. It no longer opens the device, so it also works when the device does not
+          respond.</li>
+          <li><em>Maps on the command line.</em> With --path, openexpress maps now only checks the maps and
+          refuses --apply. Install and change maps on the connected device.</li>
+          <li><em>Devices.</em> The Enduro 3 is on the list of devices reported to work. Thanks to
+          koenvanzuijlen for the report (#120).</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.18.3" date="2026-12-17">
       <description translate="no">
         <p>A maintenance release with four fixes.</p>
