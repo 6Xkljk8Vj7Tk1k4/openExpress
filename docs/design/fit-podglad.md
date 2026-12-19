@@ -361,7 +361,7 @@ writes to the device, so none joins the `WRITING` list of `writes_to_device`.
 ### The Activities page
 
 The window as it is: the sidebar with the main menu in its header, the page with Refresh and
-Sync in its header, the shared bar at the bottom of the page's column. The chosen options (2b,
+Sync in its header, the shared bar at the bottom of the device's view. The chosen options (2b,
 3a, 4a); made-up data.
 
 ```

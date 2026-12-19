@@ -1,10 +1,15 @@
 # Troubleshooting
 
 - **The device stopped responding.** Over MTP a device's session can hang in the middle of a
-  read, with the cable and USB fine. openExpress gives up after 30 s without an answer and says
-  *The device stopped responding. Unplug it and plug it in again.* Do that: only unplugging the
-  device has ended such a hang; until then openExpress, while it runs, asks nothing more of
-  the device ([more](guide.md#a-device-that-stops-responding)).
+  read, with the cable and USB fine. openExpress gives up once the device has answered nothing for a
+  while and no other program is at work with it, and says *The device stopped responding. Unplug it
+  and plug it in again.* Do that: only unplugging the device has ended such a hang; until then
+  openExpress, while it runs, asks nothing more of the device
+  ([more](guide.md#a-device-that-stops-responding)).
+- **"Waiting for another operation to finish." or "The device is busy, so this takes longer."**
+  Nothing is wrong: the page waits for its turn, or the device is also at work for something else,
+  such as a copy in the file manager. The page is read by itself
+  ([more](guide.md#while-the-device-is-read)).
 - **The watch restarts by itself after it is unplugged.** A fēnix 8 has done this a few times
   while taking in a change, for example a new map or a removed Connect IQ app. No data on the
   watch was lost.
@@ -120,7 +125,7 @@ openExpress keeps a log of what it does, to make problems easier to find:
   - On the command line, `openexpress report` says where the log is; `openexpress report --log`
     prints the end of the log instead, filtered once more, as one block to paste into a comment or
     the form's “Log” field. It does not open the device, so it works without one and with one that
-    stopped responding.
+    stopped responding. For the form's address, run `openexpress report`.
   - The block has the last two runs of the window and the last command (or the background sync),
     without the runs of `report` itself: at most 200 lines and 30,000 characters, under a line with
     the version and the system. It says how many earlier lines are left out.
@@ -158,7 +163,7 @@ form.
 When no device can be opened (one not ready or not supported, none connected), the window and
 `openexpress report` still give a report: why no device is open, the Garmin devices on USB (their
 USB ID, the name each gives itself and the kinds of its interfaces) and whether gvfs has MTP, then
-the system; `openexpress report --log` gives the log as always.
+the system.
 
 For a bug, send the device report with the command you ran and, if something failed, the
 output of `openexpress report --log` (see [Log file](#log-file)). Never post:
