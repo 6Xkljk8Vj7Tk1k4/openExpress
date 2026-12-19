@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.10.4\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 11:09+0100\n"
+"POT-Creation-Date: 2026-12-17 20:35+0100\n"
 "PO-Revision-Date: 2026-12-16 21:37+0000\n"
 "Last-Translator: Tomasz Bojanowski "
 "<tbojanowski@users.noreply.hosted.weblate.org>\n"
@@ -11511,6 +11511,15 @@ msgstr[1] "{count} activités"
 #, python-brace-format
 msgid "{count} only in backups"
 msgstr "{count} uniquement dans les sauvegardes"
+
+#. TRANSLATORS: under "Reading Activities…" and the like, while a page reads the device and has
+#. to wait because the device is at work for something else (another program copies files to it,
+#. or a slow device); the reading goes on by itself
+#: openexpress/gui/words.py
+#, fuzzy, python-brace-format
+#| msgid "The device has no hidden crash logs."
+msgid "The device is busy, so this takes longer."
+msgstr "L’appareil ne possède aucun journal de plantage caché."
 
 #. TRANSLATORS: a banner of the window; {names}: the names of the devices, e.g.
 #. "fēnix 8" or "fēnix 8, Edge 1050"
