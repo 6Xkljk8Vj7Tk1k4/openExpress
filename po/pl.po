@@ -1785,6 +1785,17 @@ msgstr[0] "maks. {count} aplikacja, {size}"
 msgstr[1] "maks. {count} aplikacje, {size}"
 msgstr[2] "maks. {count} aplikacji, {size}"
 
+#. TRANSLATORS: `openexpress report --log`, before the log it prints between two lines of
+#. "~~~"; “Log” is the name of a field of the form on GitHub, not translated
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"Copy the block below, with both ~~~ lines, into a comment or the “Log” field "
+"of the form. It is filtered, but read it before you send it."
+msgstr ""
+"Skopiuj blok poniżej, razem z obiema liniami ~~~, do komentarza albo w pole "
+"„Log” formularza. Jest przefiltrowany, ale przeczytaj go przed wysłaniem."
+
 #. TRANSLATORS: before the hints of `openexpress report` when no device could be opened
 #: openexpress/cli.py
 #, python-brace-format
@@ -1810,23 +1821,6 @@ msgid ""
 msgstr ""
 "Ten raport nie zawiera numeru seryjnego, numeru Unit ID ani adresu e-mail. "
 "Wklej go do zgłoszenia urządzenia: {url}"
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The end of the log is printed above. It is filtered, but read it before you "
-"send it."
-msgstr ""
-"Końcówka logu jest wypisana wyżej. Jest filtrowana, ale przeczytaj ją przed "
-"wysłaniem."
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The log is not in the address: paste it into the “Log” field of the form or "
-"into a comment."
-msgstr ""
-"Logu nie ma w adresie: wklej go w pole „Log” formularza albo w komentarz."
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -5385,8 +5379,7 @@ msgid "Interrupted."
 msgstr "Przerwano."
 
 #. TRANSLATORS: CLI, under the words of an error nobody foresaw; "openexpress report
-#. --log" is a command, not to be translated; it prints the address of a device report
-#. filled in and the log to paste into it
+#. --log" is a command, not to be translated; it prints the log and where to paste it
 #: openexpress/cli.py
 #, python-brace-format
 msgid ""

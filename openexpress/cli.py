@@ -730,6 +730,15 @@ def cmd_info(args) -> int:
 def cmd_report(args) -> int:
     from openexpress import diagnostics, history, report
 
+    if args.log:
+        # Before the device is opened: it may not answer, and the log needs nothing of it.
+        # TRANSLATORS: `openexpress report --log`, before the log it prints between two lines of
+        # "~~~"; “Log” is the name of a field of the form on GitHub, not translated
+        print(_("Copy the block below, with both ~~~ lines, into a comment or the “Log” field "
+                "of the form. It is filtered, but read it before you send it.") + "\n",
+              file=sys.stderr)
+        print(report.log_block(), end="")
+        return 0
     try:
         st, dev = open_device(args)
     except DeviceNotResponding:
@@ -737,7 +746,7 @@ def cmd_report(args) -> int:
     except DeviceError as e:
         if args.path:
             raise  # a folder named to report on that is no device
-        # Not ready, not supported, none…: a report of what is on USB, and the log.
+        # Not ready, not supported, none…: a report of what is on USB.
         log.info("report: no device opened (%s), a report of what is on USB", type(e).__name__)
         st, dev, why = None, None, e
     try:
@@ -757,14 +766,9 @@ def cmd_report(args) -> int:
             history.note_connection(dev, st, found=read)  # with what was read: not read again
         report_text = report.build(dev, st, logged_in, found=read)
         model = dev.description
-    # An address that opens the form with the report filled in; never with the log.
+    print(report_text, end="")
+    # An address that opens the form with the report filled in.
     url = report.issue_url(report_text, model)
-    if not args.log or url is None:  # too long for an address: the report printed as well
-        print(report_text, end="" if not args.log else "\n")
-    if args.log:
-        # The log alone, ready for the "Log" field of the form: what the window puts in the
-        # clipboard for it.
-        print(report.form_log(applog.tail(report.LOG_LINES), applog.crash_tail()), end="")
     if url:
         print("\n" + _("This report contains no serial number, Unit ID or e-mail. Open this "
                        "address to start a device report with it filled in: {url}").format(
@@ -773,15 +777,8 @@ def cmd_report(args) -> int:
         print("\n" + _("This report contains no serial number, Unit ID or e-mail. "
                        "Paste it into a device report: {url}").format(url=report.ISSUE_URL),
               file=sys.stderr)
-    if args.log:
-        print(_("The end of the log is printed above. It is filtered, but read it before you "
-                "send it."), file=sys.stderr)
-        if url:
-            print(_("The log is not in the address: paste it into the “Log” field of the "
-                    "form or into a comment."), file=sys.stderr)
-    else:
-        print(_("Log file: {path} (add --log to print its last lines for the “Log” field of "
-                "the form or a comment)").format(path=applog.shown_path()), file=sys.stderr)
+    print(_("Log file: {path} (add --log to print its last lines for the “Log” field of "
+            "the form or a comment)").format(path=applog.shown_path()), file=sys.stderr)
     return 0
 
 
@@ -4533,8 +4530,7 @@ def _run(args) -> int:
         _error(_("Error: {error}").format(error=applog.error_text(e)))
         if applog.is_fault(e):
             # TRANSLATORS: CLI, under the words of an error nobody foresaw; "openexpress report
-            # --log" is a command, not to be translated; it prints the address of a device report
-            # filled in and the log to paste into it
+            # --log" is a command, not to be translated; it prints the log and where to paste it
             _error(_("This is a bug in openExpress. To report it, run openexpress report --log "
                      "and follow what it prints."))
         return 1
