@@ -3247,6 +3247,60 @@ def _bar_of(narrow_window, language, width):
     return win
 
 
+@pytest.mark.parametrize("width", [NARROWEST, 1400])
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_bar_takes_the_whole_width_of_the_content(narrow_window, language, width):
+    """The bar at the bottom begins at the left edge of the content and its progress goes to the
+    right edge, or to Stop Waiting there, whatever the page above it shows."""
+    import threading
+
+    from openexpress.gui.window_tasks import PAGE_SIDE
+    from openexpress.progress import Step, TimedWait
+
+    win = _bar_of(narrow_window, language, width)
+    win.session.stop_waiting = threading.Event()
+    win.select_section("activities")
+
+    def edges(widget):
+        box = widget.compute_bounds(win.pages)[1]
+        return round(box.get_x()), round(box.get_x() + box.get_width())
+
+    left, right = PAGE_SIDE, win.pages.get_width() - PAGE_SIDE
+    for state in ("loading", "waiting", "content", "info", "error"):
+        win.sections["activities"].show(state)
+        win.set_busy(True, _("Reading Activities…"), device=True)
+        _iterate(0.1)
+        assert edges(win.busy_spinner)[0] == left, state
+        win._show_progress(Step(_("Reading Activities…"), 3, 8))
+        _iterate(0.1)
+        assert edges(win.progress_label)[0] == left, state
+        assert edges(win.progress_bar) == (left, right), state
+        win._show_progress(TimedWait("made up", done=0.3))
+        _iterate(0.1)
+        assert edges(win.progress_bar)[0] == left, state
+        assert edges(win.stop_wait_button)[1] == right, state
+    win.set_busy(False)
+
+
+@pytest.mark.parametrize("width", [NARROWEST, 1400])
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_caption_of_a_page_waiting_for_another_operation_fits(narrow_window, language, width):
+    """A page waiting for the task on the bar says so under its name, whole."""
+    from gi.repository import Gtk
+
+    win = _bar_of(narrow_window, language, width)
+    win.select_section("activities")
+    sec = win.sections["activities"]
+    sec.show("waiting")
+    _iterate(0.2)
+    page = win.pages.get_visible_child()
+    said = [w.get_text() for w in descendants(page) if isinstance(w, Gtk.Label) and w.get_mapped()]
+    assert said == [sec.title, _("Waiting for another operation to finish.")]
+    _assert_drawn_whole(page, win, width)
+    sec.show("content")
+    win.set_busy(False)
+
+
 def _amounts(total: int) -> list[int]:
     """Amounts of a step up to `total` bytes, from none to all of it: at every unit's edges and
     evenly between."""

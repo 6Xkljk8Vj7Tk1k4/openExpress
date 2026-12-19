@@ -670,6 +670,27 @@ def test_without_the_count_a_step_with_no_answer_stopped_responding(counted):
         run_in("worker", lambda: st._list("GARMIN/Activity"))
 
 
+def test_a_device_that_moved_then_stood_still_stopped_responding(counted, monkeypatch, caplog):
+    """Another program's copy makes 1000 requests a second for 10 s, then the device stands
+    still for 40 s while a page asks every second whether it is busy; then a step of ours gets
+    no answer. It stopped responding at the limit: the requests of the copy long over do not
+    count as the device moving now. The test's clock: its own seconds, on top of the real ones
+    the step waits."""
+    st, _requests = counted({("list", 1): GioOp("never", strict=True)}, moving=False)
+    began, extra = time.monotonic(), [0.0]
+    monkeypatch.setattr(gio_storage, "_clock", lambda: time.monotonic() + extra[0])
+    monkeypatch.setattr(gio_storage, "usb_requests",
+                        lambda usb: int(1000 * min(gio_storage._clock() - began, 10.0)))
+    for _second in range(50):
+        gio_storage.device_busy(FENIX)
+        extra[0] += 1.0
+    with caplog.at_level(logging.DEBUG, logger=LOGGER), \
+            pytest.raises(storage.DeviceNotResponding):
+        run_in("worker", lambda: st._list("GARMIN/Activity"))
+    said = logged(caplog)
+    assert not any("but the device moves" in line for line in said), said
+
+
 def test_a_device_that_moves_but_never_answers_stops_responding_at_the_hard_limit(
         counted, monkeypatch, caplog):
     """Its requests grow, and nothing of ours is answered: past STEP_MOST_S it stopped responding

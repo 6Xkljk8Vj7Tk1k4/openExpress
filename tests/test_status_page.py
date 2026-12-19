@@ -1089,7 +1089,7 @@ def test_the_reading_is_in_the_session_before_anyone_learns_it_is_done(monkeypat
 @pytest.mark.needs_display
 def test_the_page_waits_for_the_reading_without_a_task_then_reads(clock):
     """Chosen while the error logs are read (the first seconds of an opening, or Refresh on the
-    page): the window stays free, the page says it reads; once the reading is done, the page is
+    page): the window stays free, the page says it waits; once the reading is done, the page is
     read with the error logs."""
     import threading
 
@@ -1105,7 +1105,7 @@ def test_the_page_waits_for_the_reading_without_a_task_then_reads(clock):
     win.show_status = types.MethodType(MainWindow.show_status, win)
     MainWindow.load_status(win)
     assert win.run_task.calls == [] and not win.busy
-    assert win.session.page_waits and section.stack.get_visible_child_name() == "loading"
+    assert win.session.page_waits and section.stack.get_visible_child_name() == "waiting"
     entry_ = ErrorEntry("RTL Trap", datetime(2026, 10, 20, 10, 0), "0x003")
     win.session.diagnostics = AtOpen(entries=[entry_], dumps=[],
                                      hidden_logs=False)
@@ -1694,10 +1694,8 @@ def test_the_page_chosen_during_another_task_shows_what_needs_no_device(clock, m
     device, under a banner that says what waits, and asks the device nothing; once the task ends, the
     page is read in full, without the banner."""
     import threading
-    import time
 
     from fakes import page_window
-    from gi.repository import GLib
 
     from openexpress.gui.app import MainWindow
 
@@ -1724,11 +1722,9 @@ def test_the_page_chosen_during_another_task_shows_what_needs_no_device(clock, m
     assert section.banner.get_title() == ("Another task is running\u00a0– free up space or "
                                           "copy diagnostic files when it ends")
 
-    win.busy = False  # the task ended
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and not planned:
-        GLib.main_context_default().iteration(False)
-        time.sleep(0.01)
+    win.busy = False  # the task ended: the pages waiting are read, as run_task's end does
+    win.pages = types.SimpleNamespace(get_visible_child_name=lambda: "status")
+    MainWindow.read_next_page(win)
     assert planned == [1] and len(win.run_task.calls) == 1
     assert "Free Up Space" in [g.get_title() for g in section.groups]
     assert not section.banner.get_revealed()

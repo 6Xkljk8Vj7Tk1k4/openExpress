@@ -395,16 +395,16 @@ class _Attempt:
 # When each device last answered a step of a read of this process, whichever storage of it asked
 # (time.monotonic), by its place on USB.
 _last_answers: dict[tuple[int, int], float] = {}
-# The clock of device_busy and of the window's readings that ask it (time.monotonic; a test's own
-# in tests).
+# The clock of the counts of USB requests (requests_grow) and of the window's readings that ask
+# whether the device is busy (time.monotonic; a test's own in tests).
 _clock = time.monotonic
-# Each device's point of reference for device_busy: (its count of requests, when, the verdict then
-# given); the verdict last logged. Under _busy_lock: device_busy is asked from more than one thread.
-_busy_reference: dict[tuple[int, int], tuple[int, float, bool]] = {}
+# Each device's counts of USB requests, whoever took them (requests_grow): (when, the count), oldest
+# first, none older than three times the longest span asked; the verdict of device_busy last
+# logged. Under _busy_lock: asked from more than one thread.
+_usb_samples: dict[tuple[int, int], list[tuple[float, int]]] = {}
 _busy_said: dict[tuple[int, int], bool] = {}
 _busy_lock = threading.Lock()
-# A verdict on the count stands this long; asked again sooner, the same verdict is given.
-BUSY_VERDICT_S = 1.0
+BUSY_VERDICT_S = 1.0  # the span over which device_busy compares the count
 
 
 def usb_requests(usb) -> int | None:
@@ -417,42 +417,55 @@ def usb_requests(usb) -> int | None:
 
 
 class _Motion:
-    """What a wait learns of a device's USB requests while it waits (_wait, `moving`): `count()` the
-    count now; `moved` whether it grew by MOVING_PER_S a second, once at least."""
+    """What a wait learns of a device's USB requests while it waits (_wait, `moving`): `moved`
+    whether they grew by MOVING_PER_S a second, once at least."""
 
     def __init__(self, usb):
         self.usb = usb
         self.moved = False
 
-    def count(self) -> int | None:
-        return usb_requests(self.usb)
+
+def _growth(usb, span: float) -> tuple[bool | None, float]:
+    """requests_grow, and the requests a second it found (0: none known)."""
+    place = usb_place(usb)
+    count = usb_requests(usb) if place is not None else None
+    with _busy_lock:
+        if count is None:
+            if place is not None:
+                _usb_samples.pop(place, None)
+            return False, 0.0
+        now = _clock()
+        kept = 3 * max(LOOK_AGAIN_S, BUSY_VERDICT_S)
+        samples = [s for s in _usb_samples.get(place, ()) if now - kept <= s[0] <= now]
+        before = next((s for s in reversed(samples) if span <= now - s[0] <= 3 * span), None)
+        samples.append((now, count))
+        _usb_samples[place] = samples
+    if before is None:
+        return None, 0.0
+    per_s = (count - before[1]) / (now - before[0])
+    return per_s >= MOVING_PER_S, per_s
+
+
+def requests_grow(usb, span: float) -> bool | None:
+    """Whether the device's USB requests grow by MOVING_PER_S a second, ours or another
+    program's: its count now against the newest one taken at least `span` before, by whoever
+    asked, and at most three spans before, as an older one would spread a burst long over into
+    now. None: no such count yet (the one now is kept for the next question); no: the device has
+    no count."""
+    return _growth(usb, span)[0]
 
 
 def device_busy(usb) -> bool:
-    """Whether the device at this place is busy: its USB requests grow by MOVING_PER_S a second,
-    ours or another program's. The count is compared with one point of reference for the device,
-    whoever asks: a new verdict once BUSY_VERDICT_S has passed since it (the point then moves to
-    now), the last one when asked sooner, so that pages asking a moment apart get the same answer.
-    The first time, and after more than three verdicts' time without a question, it only takes
-    the count: no. A verdict that changes is logged."""
+    """Whether the device at this place is busy: its USB requests grow over BUSY_VERDICT_S
+    (requests_grow), so that pages asking a moment apart get the same answer. Not known yet: no.
+    A verdict that changes is logged."""
     place = usb_place(usb)
     if place is None:
         return False
-    count = usb_requests(usb)
+    moving, per_s = _growth(usb, BUSY_VERDICT_S)
+    if moving is None:
+        return False  # only the count taken: no verdict to log
     with _busy_lock:
-        now = _clock()
-        reference = _busy_reference.get(place)
-        if count is None:
-            _busy_reference.pop(place, None)
-            return False
-        if reference is None or now - reference[1] > 3 * BUSY_VERDICT_S or now < reference[1]:
-            _busy_reference[place] = count, now, False
-            return False  # only the count taken: no verdict to log
-        if now - reference[1] < BUSY_VERDICT_S:
-            return reference[2]
-        per_s = (count - reference[0]) / (now - reference[1])
-        moving = per_s >= MOVING_PER_S
-        _busy_reference[place] = count, now, moving
         if moving != _busy_said.get(place, False):
             _busy_said[place] = moving
             if moving:
@@ -803,22 +816,15 @@ class GioStorage(Storage):
         state = {"last": time.monotonic(), "done": 0, "seen": -1, "stalled": False}
         watching = threading.Event()
         motion = _Motion(self.usb)
-        counts: list[tuple[float, int]] = []  # (when, the count of USB requests)
 
-        def moving(now: float) -> bool:
-            """Whether the count grew by MOVING_PER_S a second over the last LOOK_AGAIN_S; not
-            yet watched that long: not known yet, so it may still be."""
-            then, before = counts[0]
-            if now - then < LOOK_AGAIN_S:
-                return True
-            count = counts[-1][1]
-            if count - before >= MOVING_PER_S * (now - then):
-                if not motion.moved:
-                    log.info("device: no progress of a copy in %g s, but the device moves (its "
-                             "USB requests grow); waiting on", STALL_S)
+        def moving(grows: bool | None) -> bool:
+            """Whether the copy waits on: the device's USB requests grow (requests_grow), or it is
+            not known yet, so they may."""
+            if grows and not motion.moved:
+                log.info("device: no progress of a copy in %g s, but the device moves (its "
+                         "USB requests grow); waiting on", STALL_S)
                 motion.moved = True
-                return True
-            return False
+            return grows is not False
 
         def watch():
             while not watching.wait(HOST_PULL_LOOK_S):
@@ -827,15 +833,10 @@ class GioStorage(Storage):
                     if now > state["seen"]:
                         state["seen"], state["last"] = now, self._note_answer()
                 now = time.monotonic()
-                count = motion.count()
-                if count is None:
-                    counts.clear()
-                else:
-                    counts.append((now, count))
-                    while len(counts) > 1 and counts[1][0] <= now - LOOK_AGAIN_S:
-                        counts.pop(0)
+                # Asked at each look, not only past STALL_S: a count to compare with is there then.
+                grows = requests_grow(self.usb, LOOK_AGAIN_S)
                 quiet = now - max(state["last"], self._last_answer() or 0)
-                if quiet > STALL_S and not (counts and quiet < STEP_MOST_S and moving(now)):
+                if quiet > STALL_S and not (quiet < STEP_MOST_S and moving(grows)):
                     state["stalled"] = True
                     _end(proc)
                     return
@@ -3052,9 +3053,9 @@ def _wait(start, timeout_s: float, what: str, name: str = "operation", context=N
     and each call of `alive()` (its progress, in the same context) gives it `timeout_s` anew.
     `answered()`: when the device last answered anything else (None: not yet); the time limit
     counts from then when that is later, as this operation may only wait for its turn.
-    `moving` (a _Motion): at the limit its count of the device's USB requests is watched for
-    LOOK_AGAIN_S; grown by MOVING_PER_S a second, the device is at work for another program and the
-    limit counts anew, up to STEP_MOST_S with no answer to us."""
+    `moving` (a _Motion): at the limit, whether the device's USB requests grow (requests_grow;
+    not known yet, looked at again after LOOK_AGAIN_S); grown, the device is at work for another
+    program and the limit counts anew, up to STEP_MOST_S with no answer to us."""
     # Gio gives the answer in the main context that was the default of the thread when the
     # operation began. A worker thread's own context, pushed for the wait, needs nothing of
     # the main thread for the answer and the time limit (the window holds the global default
@@ -3073,7 +3074,6 @@ def _wait(start, timeout_s: float, what: str, name: str = "operation", context=N
     sources: list = []
     started = time.monotonic()
     alive_at = [started]  # the last progress of a renewable operation
-    looking: list[tuple[int, float]] = []  # the count of USB requests at the limit, and when
 
     def done(finish):
         try:
@@ -3085,19 +3085,14 @@ def _wait(start, timeout_s: float, what: str, name: str = "operation", context=N
 
     def still_moving(now: float, last: float | None) -> bool:
         """At the limit: whether the device's USB requests keep growing (then a timer is set
-        anew); a first look takes the count and looks again after LOOK_AGAIN_S."""
+        anew); not known yet, it looks again after LOOK_AGAIN_S."""
         if moving is None or now - max(alive_at[0], last or 0.0) >= STEP_MOST_S:
             return False
-        count = moving.count()
-        if count is None:
-            looking.clear()
-            return False
-        if not looking:
-            looking.append((count, now))
+        grows = requests_grow(moving.usb, LOOK_AGAIN_S)
+        if grows is None:
             new_timer(LOOK_AGAIN_S)
             return True
-        before, then = looking.pop()
-        if count - before < MOVING_PER_S * (now - then):
+        if not grows:
             return False
         if not moving.moved:
             log.info("gio: %s: no answer in %g s, but the device moves (its USB requests grow): "
@@ -3136,7 +3131,6 @@ def _wait(start, timeout_s: float, what: str, name: str = "operation", context=N
         if cancelled or answers:
             return  # past its limit, or done: nothing to renew
         alive_at[0] = time.monotonic()
-        looking.clear()
         sources.pop().destroy()  # the timer of the limit, the last source while it runs
         new_timer()
 

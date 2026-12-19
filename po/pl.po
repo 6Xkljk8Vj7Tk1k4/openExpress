@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 21:54+0100\n"
+"POT-Creation-Date: 2026-12-19 08:41+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -11045,6 +11045,13 @@ msgstr "Nie wysunięto urządzenia"
 msgid "Ejecting the Device…"
 msgstr "Wysuwanie urządzenia…"
 
+#. TRANSLATORS: on the bar at the bottom of a device's view, for a few seconds after it is
+#. connected: the program reads from the device the crashes it logged
+#: openexpress/gui/window_tasks.py
+#, python-brace-format
+msgid "Reading the Error Logs…"
+msgstr "Odczyt dzienników błędów…"
+
 #. TRANSLATORS: under the words of an error nobody foresaw, in the window; {item}: the item
 #. of the main menu, "Report a Device or Problem…" in your language (put your language's
 #. quotation marks around it); "Attach the last log" is the check box of that dialog
@@ -11529,6 +11536,14 @@ msgstr[2] "{count} aktywności"
 #, python-brace-format
 msgid "{count} only in backups"
 msgstr "{count} tylko w kopiach zapasowych"
+
+#. TRANSLATORS: under the name of a page (such as "Activities") with a spinner, while the page
+#. waits for another task of the window (a sync, another page reading the device) to end before
+#. it reads the device; the bar at the bottom of the window says which task runs
+#: openexpress/gui/words.py
+#, python-brace-format
+msgid "Waiting for another operation to finish."
+msgstr "Czeka na zakończenie innej operacji."
 
 #. TRANSLATORS: under "Reading Activities…" and the like, while a page reads the device and has
 #. to wait because the device is at work for something else (another program copies files to it,

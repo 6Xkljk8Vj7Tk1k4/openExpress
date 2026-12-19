@@ -300,7 +300,7 @@ def test_loading_a_page_runs_its_task_as_one_with_its_own_indicator():
     asked = []
     section = types.SimpleNamespace(show=lambda name: None, loaded=False, read_quietly=False)
     win = stand_in(
-        sections={"maps": section}, session="device", _retry_sources={}, busy=False,
+        sections={"maps": section}, session="device", _page_queue={}, busy=False,
         run_task=lambda *args, **kw: asked.append(kw))
     MainWindow._load(win, "maps", "Checking maps…", lambda: None, lambda result: None)
     assert asked == [{"device": True, "in_page": True}]

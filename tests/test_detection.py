@@ -322,6 +322,9 @@ class Page:
     def show(self, state):
         self.state = state
 
+    def show_not_read(self):
+        self.show("loading")
+
     def set_empty(self, title, description, busy, icon=None):
         self.notices.append(title)
 
@@ -519,7 +522,7 @@ def detecting(tmp_path, monkeypatch, in_the_window):
     in_the_window("garmin_usb", lambda m: True)
     in_the_window("own_remount", lambda m: False)
     win = stand_in(busy=False, session=None, _refresh_pending=False, tasks=[],
-                   built=[], reads=[], connected=Connected(),
+                   built=[], reads=[], connected=Connected(), read_next_page=lambda: None,
                    sections={"watch": types.SimpleNamespace(show=lambda s: None)})
 
     def run_task(title, fn, done, failed):
@@ -1799,7 +1802,7 @@ def drive_window(watch_and_drives, monkeypatch):
     monkeypatch.setattr(GLib, "source_remove", timers.remove)
     win = stand_in(busy=False, session=None, _refresh_pending=False, built=[],
                    _updated_apps={"an app waiting for the unplug"}, timers=timers,
-                   world=watch_and_drives, connected=Connected(),
+                   world=watch_and_drives, connected=Connected(), read_next_page=lambda: None,
                    sections={"watch": types.SimpleNamespace(show=lambda s: None)})
 
     win.run_task = RunNow()
@@ -4684,6 +4687,9 @@ class FakeSection:
 
     def show(self, name):
         self.state = name
+
+    def show_not_read(self):
+        self.show("loading")
 
     def set_empty(self, *notice, icon=None):
         self.empty = notice

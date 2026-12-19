@@ -41,7 +41,6 @@ from openexpress.gui.tasks import read_again_after_failure, writes_to_device  # 
 from openexpress.gui.updates_page import ARROW  # noqa: E402
 from openexpress.gui.window_tasks import (  # noqa: E402
     Answer,
-    asking,
     confirm,
     diagnostics_state,
     inform,
@@ -49,7 +48,6 @@ from openexpress.gui.window_tasks import (  # noqa: E402
     refresh_space,
     render_space,
     row_label,
-    wait_for_the_question,
     wraps_when_folded,
 )
 from openexpress.i18n import (  # noqa: E402
@@ -198,14 +196,17 @@ class StatusPage:
         if diagnostics_state(s) == "reading":
             # On the session (the window holds nothing of it): never read for another one.
             s.page_waits = True
-            self.sections["status"].show("loading")
+            self.sections["status"].show("waiting")
             return
         s.page_waits = False
         if self.busy:
             # Another task runs (a sync: TrueUp waits for minutes): the page at once from what
             # needs nothing of the device, read in full once the task ends.
             show_loaded(self, "status", self.show_status, status.read(s, ask_device=False))
-            _read_when_free(self, s)
+            # In full when its turn comes (read_next_page): at once while it is shown, else
+            # when it is chosen (status_changed).
+            self._page_queue["status"] = (
+                lambda: status_changed(self) if self.session is s else None)
             return
         # TRANSLATORS: while the page Device Status reads what it shows
         self._load("status", _("Reading the Device…"), lambda: read_page(s),
@@ -223,35 +224,6 @@ class StatusPage:
         sec.banner.set_revealed(facts.device_busy)
         render_space(self)  # the space the page read: the row Device Storage tells it too
         return _build(self, sec, facts, self)
-
-
-def _read_when_free(win, s) -> None:
-    """The page read in full once the window's task ends (status_changed: at once while it is
-    shown, else when it is chosen); nothing for a device no longer open."""
-    def answered():
-        # After the answer to the question open: at once, or once the task of its answer ends.
-        if win.session is s:
-            if win.busy:
-                _read_when_free(win, s)
-            else:
-                status_changed(win)
-
-    def check():
-        if win.session is s and asking(win):
-            win._retry_sources.pop("status", None)
-            wait_for_the_question(win, "status", answered, "status: the page")
-            return False
-        if win.session is s and win.busy:
-            return True
-        win._retry_sources.pop("status", None)
-        if win.session is s:
-            status_changed(win)
-        return False
-
-    old = win._retry_sources.pop("status", None)
-    if old is not None:
-        GLib.source_remove(old)
-    win._retry_sources["status"] = GLib.timeout_add(700, check)
 
 
 def _build(win, sec, facts: status.Facts, view, unit: int | None = None) -> str | None:

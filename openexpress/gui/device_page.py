@@ -81,6 +81,7 @@ from openexpress.gui.window_tasks import (  # noqa: E402
     refresh_space,
     render_space,
     row_label,
+    show_log_reading,
     still_in_window,
     switch_saved,
     wait_for_the_question,
@@ -100,6 +101,7 @@ from openexpress.gui.words import (  # noqa: E402
     stalled_text,
     status_summary,
     update_state_text,
+    waiting_text,
 )
 from openexpress.i18n import N_, _, caption, human_size, ngettext, pgettext  # noqa: E402
 from openexpress.paths import APP_ID  # noqa: E402
@@ -491,6 +493,7 @@ def read_diagnostics(win) -> None:
     # A reading of the hidden folders waits until the satellite data decide whether they go in
     # its session (read_satellite).
     s.satellite_deciding = True
+    show_log_reading(win)
 
     def work():
         try:
@@ -506,6 +509,7 @@ def read_diagnostics(win) -> None:
 
     def done(_result_or_error) -> None:
         s.satellite_deciding = False
+        show_log_reading(win)
         # Read or not: the row, and the page when it waits or is shown (when the reading
         # failed, as the records tell them).
         if win.session is s:
@@ -769,11 +773,10 @@ def show_not_for_mass_storage(sec) -> None:
 
 
 # While a page reads the device: how often the device is looked at (gio_storage.device_busy), and
-# how long a reading spins, from its beginning (in the window's queue too), before the words of
-# device_busy_text go under its title while the device is busy.
+# how long its own reading spins, from its beginning, before the words of device_busy_text go
+# under its title while the device is busy.
 BUSY_LOOK_MS = 1000
 BUSY_SAID_AFTER_S = 5.0
-RETRY_MS = 700  # how soon a page waiting for another task tries to read again
 
 
 def device_busy(win) -> bool:
@@ -782,9 +785,9 @@ def device_busy(win) -> bool:
     return gio_storage.device_busy(getattr(storage, "usb", None))
 
 
-def _reading_shown(section, stack) -> None:
+def _reading_shown(section) -> None:
     """The page of `section` shown while it reads: the device is looked at again."""
-    if (section is not None and stack.get_visible_child_name() == "loading"
+    if (section is not None and section._reading_began is not None
             and not section._busy_timer):
         section._busy_begin()
 
@@ -825,8 +828,15 @@ class Section:
                                     justify=Gtk.Justification.CENTER,
                                     css_classes=["dim-label", "caption"], visible=False)
         self.loading.set_child(self.busy_words)
+        # A page waiting for the window's task (in its queue, or for the error logs read): under
+        # its name, not the title of a reading that has not begun.
+        self.waiting = Adw.StatusPage(title=title)
+        self.waiting.set_child(Gtk.Label(label=waiting_text(), wrap=True,
+                                         justify=Gtk.Justification.CENTER,
+                                         css_classes=["dim-label", "caption"]))
         if hasattr(Adw, "SpinnerPaintable"):
             self.loading.set_paintable(Adw.SpinnerPaintable.new(self.loading))
+            self.waiting.set_paintable(Adw.SpinnerPaintable.new(self.waiting))
         self.error = Adw.StatusPage(icon_name="dialog-warning-symbolic")
         self.retry = Gtk.Button(label=_("Try Again"), halign=Gtk.Align.CENTER)
         self.retry.add_css_class("pill")
@@ -838,14 +848,15 @@ class Section:
         content.append(self.banner)
         content.append(self.page)
         for name, widget in (("empty", self.empty), ("loading", self.loading),
-                             ("error", self.error), ("info", self.info), ("content", content)):
+                             ("waiting", self.waiting), ("error", self.error), ("info", self.info),
+                             ("content", content)):
             self.stack.add_named(widget, name)
         # Until the first detection finishes we don't know yet whether a watch is connected.
         self.stack.set_visible_child_name("loading")
         # A reading shown again (its page chosen while it reads) is looked at again. The handler
-        # keeps no widget of the page: the section by a weak reference, the stack from the signal.
+        # keeps no widget of the page: the section by a weak reference.
         section = weakref.ref(self)
-        self.stack.connect("map", lambda stack: _reading_shown(section(), stack))
+        self.stack.connect("map", lambda _stack: _reading_shown(section()))
         self.stack.connect("unmap", lambda _stack: _reading_hidden(section()))
         self.groups: list[Adw.PreferencesGroup] = []
 
@@ -867,14 +878,22 @@ class Section:
     def show(self, name: str) -> None:
         if name != "loading":
             self._busy_end()  # the words go before what the reading gave is shown
+        if name == "waiting" and self.stack.get_visible_child_name() != "waiting":
+            self.waiting.get_child().set_label(waiting_text())  # in the language of now
+            log.info("%s: waits for another operation", self.key)
         self.stack.set_visible_child_name(name)
         if name == "loading":
-            # A reading tried again (the page waits for another task) goes on spinning: its
-            # beginning and its looks stay.
+            # Shown again while it reads, a reading keeps its beginning and its looks.
             if self._reading_began is None:
                 self._reading_began = gio_storage._clock()
             if not self._busy_timer:
                 self._busy_begin()
+
+    def show_not_read(self) -> None:
+        """The spinner of a page not read yet. No reading of it began: the words of a busy device
+        count from its own, and the log says that one only."""
+        self._busy_end()
+        self.stack.set_visible_child_name("loading")
 
     def _busy_begin(self) -> None:
         """While a reading is on the screen the device is looked at every BUSY_LOOK_MS; once the
@@ -886,10 +905,8 @@ class Section:
         self._busy_timer = GLib.timeout_add(BUSY_LOOK_MS, self._busy_look)
 
     def _busy_look(self) -> bool:
-        began = self._reading_began  # None: the spinner before the first detection
-        if (began is not None and not self.busy_words.get_visible()
-                and device_busy(self.stack.get_root())
-                and gio_storage._clock() - began >= BUSY_SAID_AFTER_S):
+        if (not self.busy_words.get_visible() and device_busy(self.stack.get_root())
+                and gio_storage._clock() - self._reading_began >= BUSY_SAID_AFTER_S):
             self.busy_words.set_label(device_busy_text())  # in the language of now
             self.busy_words.set_visible(True)
             log.info("%s: the device is busy, said under the title of the reading", self.key)
@@ -1071,9 +1088,13 @@ class DevicePage:
         for sec in self.sections.values():
             sec.loaded = False
             sec.clear()
-            sec.show("empty" if self.session is None else "loading")
+            if self.session is None:
+                sec.show("empty")
+            else:
+                sec.show_not_read()
         self._update_banner()
         self._update_actions()
+        show_log_reading(self)
 
     def show_no_device(self) -> None:
         """No device open (unplugged, or none found): the pages are empty and tell the state
@@ -1193,13 +1214,8 @@ class DevicePage:
         sess = self.session
         if quiet is None:
             quiet = sec.loaded and sec.read_quietly
-        source = self._retry_sources.pop(key, None)
-        if source is not None:
-            GLib.source_remove(source)
         if sess is None:
             return
-        if not quiet:
-            sec.show("loading")
 
         def done(result):
             self._page_reading = None
@@ -1223,6 +1239,8 @@ class DevicePage:
 
         if asking(self):
             # The answer to the question open goes first; then the page, after its task if any.
+            if not quiet:
+                sec.show("loading")
             wait_for_the_question(
                 self, ("page", key),
                 lambda: self._load(key, title, work, show, device, on_error, quiet)
@@ -1231,17 +1249,33 @@ class DevicePage:
         if self.busy:
             if self._page_reading == key:
                 return  # its own reading is the task under way, and shows what it reads
-            # Another task runs; try again shortly so the page does not stay empty.
-            def retry():
-                self._retry_sources.pop(key, None)
-                if self.session is sess:
-                    self._load(key, title, work, show, device, on_error, quiet)
-                return False
-
-            self._retry_sources[key] = GLib.timeout_add(RETRY_MS, retry)
+            # Read once its turn comes (read_next_page); chosen again, it keeps its place.
+            if not quiet:
+                sec.show("waiting")
+            self._page_queue[key] = (
+                lambda: self._load(key, title, work, show, device, on_error, quiet)
+                if self.session is sess else None)
             return
+        if not quiet:
+            sec.show("loading")
+        self._page_queue.pop(key, None)
         self._page_reading = key
         self.run_task(title, work, done, failed, device=device, in_page=True)
+
+    def read_next_page(self) -> None:
+        """Once the window's task has ended and what waited for it has run
+        (_run_pending_refresh): the pages waiting, one task at a time, the one on the screen
+        first, else the one that has waited longest. One that starts no task (Device Status off
+        the screen, a device gone) gives its turn to the next. While a question is open: after
+        its answer."""
+        if asking(self):
+            if self._page_queue:
+                wait_for_the_question(self, "pages", self.read_next_page, "the pages waiting")
+            return
+        while self._page_queue and not self.busy:
+            shown = self.pages.get_visible_child_name()
+            key = shown if shown in self._page_queue else next(iter(self._page_queue))
+            self._page_queue.pop(key)()
 
     # --- overview ---------------------------------------------------------------------
 

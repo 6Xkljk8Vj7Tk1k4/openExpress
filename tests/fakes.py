@@ -806,8 +806,9 @@ def window(**changes):
     """A stand-in for the window without GTK: every attribute the real window has, with the
     value it has before anything is shown (MainWindow._init_state), and the window's own
     in_background (it holds nothing of the window: what the window does off its thread, the
-    stand-in does so too); then `changes`. None of the window's other methods: a test gives
-    those it needs, or binds them with window_methods."""
+    stand-in does so too), and the bar at the bottom of stand-in widgets; then `changes`. None
+    of the window's other methods: a test gives those it needs, or binds them with
+    window_methods."""
     import types
 
     from openexpress.gui.app import MainWindow
@@ -815,6 +816,8 @@ def window(**changes):
     win = types.SimpleNamespace()
     MainWindow._init_state(win)
     win.in_background = MainWindow.in_background
+    for name in ("action_bar", "progress_label", "unplug_label", "busy_spinner"):
+        setattr(win, name, Widget())
     for name, value in changes.items():
         setattr(win, name, value)
     return win
@@ -1147,7 +1150,7 @@ def page_window(key):
         win._action_buttons = still_in_window(win._action_buttons)
 
     win = window(session=types.SimpleNamespace(), sections={key: section},
-                 busy=False, _action_buttons=[], _retry_sources={},
+                 busy=False, _action_buttons=[], _page_queue={},
                  run_task=run_task, set_busy=set_busy, toplevel=toplevel)
     for name in ("_load", "_button", "_trash"):
         setattr(win, name, types.MethodType(getattr(MainWindow, name), win))

@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import weakref
+from collections.abc import Callable
 from pathlib import Path
 
 import gi
@@ -190,7 +191,8 @@ class MainWindow(TaskRunner, DeviceDetection, StartWindow, DevicePage, MapsPage,
         # open (maps_page.load_maps); only shown in the questions before a map changes.
         self.map_cleanup: list = []
         self._action_buttons: list[Gtk.Widget] = []
-        self._retry_sources: dict[str, int] = {}
+        # The pages waiting for the window's task, the oldest first: how each is read.
+        self._page_queue: dict[str, Callable[[], None]] = {}
         self._page_reading: str | None = None  # the page whose own reading is the task under way
         # A question whose answer starts a task, or a file chooser, while open; what waits
         # for it to be closed (window_tasks.asking, wait_for_the_question).
@@ -450,7 +452,6 @@ class MainWindow(TaskRunner, DeviceDetection, StartWindow, DevicePage, MapsPage,
         self.stop_wait_button = Gtk.Button(label=_("Stop Waiting"), valign=Gtk.Align.CENTER,
                                            visible=False)
         self.stop_wait_button.connect("clicked", lambda _b: stop_waiting(self))
-        # In the column of the pages above it, at every width (window_tasks.bottom_bar).
         self.action_bar = bottom_bar(self.busy_spinner, box, self.stop_wait_button)
         content_view.add_bottom_bar(self.action_bar)
         # A surface of its own over the page: what goes on under it reads as scrolled, not as
