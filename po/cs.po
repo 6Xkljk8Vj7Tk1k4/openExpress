@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: openexpress 0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-17 20:35+0100\n"
-"PO-Revision-Date: 2026-12-18 16:30+0000\n"
+"PO-Revision-Date: 2026-12-19 07:03+0000\n"
 "Last-Translator: prajzner <prajzner@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/openexpress/"
 "openexpress/cs/>\n"
@@ -11536,10 +11536,9 @@ msgstr "{count} pouze v zálohách"
 #. to wait because the device is at work for something else (another program copies files to it,
 #. or a slow device); the reading goes on by itself
 #: openexpress/gui/words.py
-#, fuzzy, python-brace-format
-#| msgid "The device has no hidden crash logs."
+#, python-brace-format
 msgid "The device is busy, so this takes longer."
-msgstr "Zařízení nemá žádné skryté protokoly pádů."
+msgstr "Zařízení je zaneprázdněné, proto operace trvá déle."
 
 #. TRANSLATORS: a banner of the window; {names}: the names of the devices, e.g.
 #. "fēnix 8" or "fēnix 8, Edge 1050"
