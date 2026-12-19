@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 20:35+0100\n"
+"POT-Creation-Date: 2026-12-18 16:58+0100\n"
 "PO-Revision-Date: 2026-12-14 14:38+0000\n"
 "Last-Translator: 李奕寯 <eeeee@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Chinese (Traditional Han script) <https://hosted.weblate.org/"
@@ -2858,6 +2858,15 @@ msgid_plural ""
 "openexpress maps install NAME."
 msgstr[0] ""
 msgstr[1] ""
+
+#. TRANSLATORS: `openexpress --path DIR maps update --apply` and the like; --path is an
+#. option, not translated
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"With --path, maps are only checked; install or change them on the connected "
+"device."
+msgstr ""
 
 #: openexpress/cli.py
 #, python-brace-format
