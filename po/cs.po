@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 16:58+0100\n"
+"POT-Creation-Date: 2026-12-18 21:54+0100\n"
 "PO-Revision-Date: 2026-12-19 07:03+0000\n"
 "Last-Translator: prajzner <prajzner@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/openexpress/"
@@ -1781,6 +1781,20 @@ msgstr[0] "max. {count} aplikace, {size}"
 msgstr[1] "max. {count} aplikace, {size}"
 msgstr[2] "max. {count} aplikací, {size}"
 
+#. TRANSLATORS: `openexpress report --log`, before the log it prints between two lines of
+#. "~~~"; “Log” is the name of a field of the form on GitHub, not translated
+#: openexpress/cli.py
+#, fuzzy, python-brace-format
+#| msgid ""
+#| "The end of the log is printed above. It is filtered, but read it before "
+#| "you send it."
+msgid ""
+"Copy the block below, with both ~~~ lines, into a comment or the “Log” field "
+"of the form. It is filtered, but read it before you send it."
+msgstr ""
+"Konec protokolu je vypsán výše. Je filtrovaný, ale před odesláním si jej "
+"přečtěte."
+
 #. TRANSLATORS: before the hints of `openexpress report` when no device could be opened
 #: openexpress/cli.py
 #, python-brace-format
@@ -1805,24 +1819,6 @@ msgid ""
 msgstr ""
 "Tato zpráva neobsahuje sériové číslo, ID jednotky ani e-mail. Vložte ji do "
 "hlášení o zařízení: {url}"
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The end of the log is printed above. It is filtered, but read it before you "
-"send it."
-msgstr ""
-"Konec protokolu je vypsán výše. Je filtrovaný, ale před odesláním si jej "
-"přečtěte."
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The log is not in the address: paste it into the “Log” field of the form or "
-"into a comment."
-msgstr ""
-"Protokol není součástí odkazu: vložte jej do pole „Log“ ve formuláři nebo do "
-"komentáře."
 
 #: openexpress/cli.py
 #, python-brace-format
@@ -5382,8 +5378,7 @@ msgid "Interrupted."
 msgstr "Přerušeno."
 
 #. TRANSLATORS: CLI, under the words of an error nobody foresaw; "openexpress report
-#. --log" is a command, not to be translated; it prints the address of a device report
-#. filled in and the log to paste into it
+#. --log" is a command, not to be translated; it prints the log and where to paste it
 #: openexpress/cli.py
 #, python-brace-format
 msgid ""
