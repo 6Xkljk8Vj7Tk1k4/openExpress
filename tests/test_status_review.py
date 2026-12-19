@@ -764,6 +764,69 @@ def test_the_page_chosen_while_the_error_logs_are_read(review, shape, monkeypatc
         agree(r, s)
 
 
+def test_while_the_page_waits_for_the_error_logs_the_bar_says_they_are_read(review, monkeypatch):
+    """The page waits for the window's reading of the error logs: the bar at the bottom names that
+    reading, and says not to unplug the device, until it ends."""
+    from openexpress import diagnostics
+
+    errors_read = _held(monkeypatch, diagnostics, "at_open")
+    r = review("en", WIDE)
+    plug(r, "bike")
+    sec = r.win.sections["status"]
+    assert turn_until(lambda: errors_read.entered.is_set() and not r.win.busy, 30)
+    r.win.select_section("status")
+    assert turn_until(lambda: sec.stack.get_visible_child_name() == "waiting", 30)
+    assert r.win.action_bar.get_reveal_child(), "no bar at the bottom"
+    assert r.win.progress_label.get_text() == "Reading the Error Logs…"
+    assert r.win.unplug_label.get_visible(), "nothing says not to unplug the device"
+    errors_read.set()
+    assert turn_until(lambda: sec.loaded and not r.win.busy
+                      and sec.stack.get_visible_child_name() == "content", 30), "the page"
+    assert not r.win.action_bar.get_reveal_child()
+
+
+def test_a_task_takes_the_bar_from_the_reading_of_the_error_logs_until_it_ends(review,
+                                                                               monkeypatch):
+    """A task started while the error logs are read: the bar names the task, then, once it ends,
+    the reading that still goes on."""
+    import threading
+
+    from openexpress import diagnostics
+
+    errors_read = _held(monkeypatch, diagnostics, "at_open")
+    r = review("en", WIDE)
+    plug(r, "bike")
+
+    def said():
+        return r.win.progress_label.get_text() if r.win.action_bar.get_reveal_child() else None
+
+    assert turn_until(lambda: errors_read.entered.is_set() and not r.win.busy, 30)
+    assert said() == "Reading the Error Logs…"
+    synced = threading.Event()
+    r.win.run_task("Syncing…", lambda: synced.wait(60))
+    assert said() == "Syncing…"
+    synced.set()
+    assert turn_until(lambda: not r.win.busy, 30)
+    assert said() == "Reading the Error Logs…"
+    errors_read.set()
+    assert turn_until(lambda: said() is None, 30)
+
+
+def test_the_bar_does_not_name_the_reading_of_a_device_unplugged(review, monkeypatch):
+    """The device unplugged while its error logs are read: the bar goes at once."""
+    from openexpress import diagnostics
+    from openexpress.gui import connected
+
+    errors_read = _held(monkeypatch, diagnostics, "at_open")
+    r = review("en", WIDE)
+    plug(r, "bike")
+    assert turn_until(lambda: errors_read.entered.is_set() and not r.win.busy, 30)
+    assert r.win.action_bar.get_reveal_child()
+    connected.close_as_unplugged(r.win)
+    assert not r.win.action_bar.get_reveal_child()
+    errors_read.set()
+
+
 @pytest.mark.parametrize("language", ["en", "pl"])
 @pytest.mark.parametrize("width", [NARROWEST, WIDE], ids=["360", "wide"])
 @pytest.mark.parametrize("shape", list(SHAPES))

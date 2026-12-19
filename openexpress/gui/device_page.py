@@ -81,6 +81,7 @@ from openexpress.gui.window_tasks import (  # noqa: E402
     refresh_space,
     render_space,
     row_label,
+    show_log_reading,
     still_in_window,
     switch_saved,
     wait_for_the_question,
@@ -492,6 +493,7 @@ def read_diagnostics(win) -> None:
     # A reading of the hidden folders waits until the satellite data decide whether they go in
     # its session (read_satellite).
     s.satellite_deciding = True
+    show_log_reading(win)
 
     def work():
         try:
@@ -507,6 +509,7 @@ def read_diagnostics(win) -> None:
 
     def done(_result_or_error) -> None:
         s.satellite_deciding = False
+        show_log_reading(win)
         # Read or not: the row, and the page when it waits or is shown (when the reading
         # failed, as the records tell them).
         if win.session is s:
@@ -1084,6 +1087,7 @@ class DevicePage:
             sec.show("empty" if self.session is None else "loading")
         self._update_banner()
         self._update_actions()
+        show_log_reading(self)
 
     def show_no_device(self) -> None:
         """No device open (unplugged, or none found): the pages are empty and tell the state

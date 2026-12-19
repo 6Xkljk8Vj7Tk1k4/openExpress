@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.18.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 20:30+0100\n"
+"POT-Creation-Date: 2026-12-19 08:41+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -10096,6 +10096,13 @@ msgstr ""
 #: openexpress/gui/updates_page.py
 #, ignore-reused, python-brace-format
 msgid "Ejecting the Device…"
+msgstr ""
+
+#. TRANSLATORS: on the bar at the bottom of a device's view, for a few seconds after it is
+#. connected: the program reads from the device the crashes it logged
+#: openexpress/gui/window_tasks.py
+#, python-brace-format
+msgid "Reading the Error Logs…"
 msgstr ""
 
 #. TRANSLATORS: under the words of an error nobody foresaw, in the window; {item}: the item

@@ -4,13 +4,13 @@
 work in the background (in_background), toasts and error messages, the action buttons. The
 functions: the widgets of a page (still_in_window, wrapping_row, trash_button, show_working,
 row_label), the free space of the device read again after a task that writes to it
-(read_space, render_space, refresh_space), the bar at the bottom (bottom_bar), the name of a
-task in the log (task_name), the collection of reference cycles after it (collect_garbage), an
-error nobody expected, in the log (log_unexpected), the questions and messages of the window,
-which close as Cancel (confirm, Answer, inform), one file of this computer chosen
-(choose_local_file), a switch of a setting saved or put back with why (switch_saved,
-not_saved_text), and a line of a page told with the age of the answer of Garmin's update server
-it comes from (show_aged, aged_lines_again, show_line).
+(read_space, render_space, refresh_space), the bar at the bottom (bottom_bar; show_log_reading
+while no task runs), the name of a task in the log (task_name), the collection of reference
+cycles after it (collect_garbage), an error nobody expected, in the log (log_unexpected), the
+questions and messages of the window, which close as Cancel (confirm, Answer, inform), one file
+of this computer chosen (choose_local_file), a switch of a setting saved or put back with why
+(switch_saved, not_saved_text), and a line of a page told with the age of the answer of Garmin's
+update server it comes from (show_aged, aged_lines_again, show_line).
 
 Has: the task under way (busy, _waiting, _task_lets_close, _reporter), the action buttons, the
 questions open that hold what the window starts by itself (_questions_open, _after_question), and
@@ -509,6 +509,20 @@ def diagnostics_state(session) -> str:
             reading is not None and reading.is_set()):
         return "read"
     return "none" if reading is None else "reading"
+
+
+def show_log_reading(win) -> None:
+    """The bar at the bottom while no task runs: the reading of the open device's error logs
+    (device_page.read_diagnostics), no task of the window, until it ends; else hidden."""
+    if win.busy:
+        return  # the bar is the task's; asked again once it ends (set_busy)
+    reading = diagnostics_state(win.session) == "reading"
+    win.action_bar.set_reveal_child(reading)
+    # TRANSLATORS: on the bar at the bottom of a device's view, for a few seconds after it is
+    # connected: the program reads from the device the crashes it logged
+    show_label(win, _("Reading the Error Logs…") if reading else "")
+    win.unplug_label.set_visible(reading)
+    win.busy_spinner.set_visible(reading)
 
 
 def error_heading(failed_title: str | None) -> str:
@@ -1087,6 +1101,7 @@ class TaskRunner:
         self.banner.set_sensitive(not busy)
         self._update_actions()
         answers_follow_busy(self)
+        show_log_reading(self)
 
     def progress(self, text: str) -> None:
         self._reporter(text)  # a step at most once a second (progress_reporter)
