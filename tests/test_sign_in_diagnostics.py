@@ -219,9 +219,8 @@ def test_the_report_attaches_the_crash_log_filtered(monkeypatch):
     crash = applog.crash_tail()
     assert crash[0] == "Fatal Python error: Segmentation fault"
     assert all(home not in line for line in crash)
-    text = report.with_log("report", ["a line"], crash)
-    assert "### Crash log (last 4 lines of crash.log)" in text and "sso.py" in text
-    assert report.with_log("report", ["a line"], []) == report.with_log("report", ["a line"])
+    text = report.log_block()
+    assert "# Crash log (last 4 lines of crash.log)" in text and "sso.py" in text
 
 
 def test_an_unclean_end_with_the_sign_in_window_open_is_told_once(caplog):

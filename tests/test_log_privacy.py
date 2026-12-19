@@ -178,14 +178,15 @@ def test_the_log_filter_hides_a_signature_after_an_underscore(log_file):
     line = f"download of https://example.org/gmapsupp.img?garmindlm={SIGNATURE} failed"
     hidden = applog.redact(line)
     assert SIGNATURE[11:] not in hidden and "garmindlm=<number>_<hex> failed" in hidden
-    assert applog.redact(hidden) == hidden  # the same on a second pass (tail)
+    assert applog.redact(hidden) == hidden  # the same on a second pass (last_runs)
     for kept in ("copied to Garmin/RemoteSW/006DA06910.GCD", "Garmin/GUPDATE.GCD",
                  "NewFiles/course_1a2b3c4d-5e6f-4a5b-9c8d-7e6f5a4b3c2d.FIT",
                  "unlock file md5 ab12_cd34", "size 6_657_384_448 B"):
         assert applog.redact(kept) == kept, kept
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    log_file.write_text(line + "\n", encoding="utf-8")  # written before the rule
-    assert applog.tail(5) == [hidden]
+    record = "2026-12-20 10:00:00,000 gui[0a01] INFO openexpress.cli: "
+    log_file.write_text(record + line + "\n", encoding="utf-8")  # written before the rule
+    assert applog.last_runs(200, 30_000) == ([record + hidden], 0)
 
 
 def test_the_activity_file_is_not_logged_when_its_processing_is_unconfirmed(device_root,

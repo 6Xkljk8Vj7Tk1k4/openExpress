@@ -1,7 +1,6 @@
-"""`openexpress report` and `report --log`, and the window's report, when no device can be
-opened (not supported, not ready, starting, a drive not mounted, several, none): a report of
-what is on USB and of the system, never a serial number; the log as always. All of /sys is
-made up."""
+"""`openexpress report`, and the window's report, when no device can be opened (not supported,
+not ready, starting, a drive not mounted, several, none): a report of what is on USB and of the
+system, never a serial number. All of /sys is made up."""
 import pytest
 from fakes import descendants, garmin_on_usb
 
@@ -68,22 +67,6 @@ def test_several_devices_are_said(usb, monkeypatch, capsys):
     assert main(["report"]) == 0
     assert _device_section(capsys.readouterr().out)[1] == (
         "- Not opened: several Garmin devices are connected")
-
-
-def test_report_log_gives_the_log_without_a_device(usb, log_file, capsys):
-    """The end of the log, fenced, as with a device; the report goes into the form's
-    address, as with a device."""
-    from urllib.parse import unquote
-
-    from openexpress.cli import main
-
-    _mini(usb)
-    assert main(["report", "--log"]) == 0
-    out, err = capsys.readouterr()
-    assert out.startswith("~~~") and "start: report --log" in out
-    assert "report: no device opened (UnsupportedDevice), a report of what is on USB" in out
-    assert "- Not opened: not supported (HID without MTP)" in unquote(err)
-    assert SERIAL not in out + err
 
 
 def test_a_folder_given_with_path_still_has_to_be_a_device(tmp_path, capsys):

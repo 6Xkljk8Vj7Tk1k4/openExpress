@@ -46,12 +46,12 @@ class ReportDialog:
         """The report, with the end of the log when the user asked for it, and that log as
         the "Log" field of the form takes it (None without it): read once, so that both
         say the same."""
-        from openexpress import applog, report
+        from openexpress import report
 
         if not attach_log:
             return report_text, None
-        lines, crash = applog.tail(report.LOG_LINES), applog.crash_tail()
-        return report.with_log(report_text, lines, crash), report.form_log(lines, crash)
+        block = report.log_block()
+        return report.with_log(report_text, block), block
 
     @staticmethod
     def _report_view(report_text: str, kept: dict | None = None, width: int = REPORT_WIDTH):

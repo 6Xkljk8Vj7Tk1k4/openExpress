@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from openexpress import __version__, maps, paths
+from openexpress import __version__, applog, maps, paths
 from openexpress.device.storage import Storage
 from openexpress.device.xmldevice import GarminDevice
 from openexpress.i18n import human_size
@@ -43,37 +43,34 @@ FEATURES = [
 ]
 
 
-LOG_LINES = 200
+# A comment on GitHub takes 65,536 characters.
+LOG_LINES, LOG_CHARS = 200, 30_000
 
 
-def with_log(text: str, lines: list[str], crash: list[str] | None = None) -> str:
-    """The report followed by the end of the program's log and, when there is one, the end
-    of crash.log (Python's trace of a crash; both redacted already)."""
-    body = "\n".join(lines) if lines else "(no log file)"
-    out = (f"{text}\n### Log (last {len(lines)} lines)\n```\n{body}\n```\n" if lines
-           else f"{text}\n### Log\n{body}\n")
+def log_block() -> str:
+    """The end of the log (applog.last_runs) and of crash.log, when there is one, as one block of
+    code to paste into a comment or the "Log" field of the issue forms, under a line of the
+    program and the system. An issue opened from the window never has the log in its address;
+    the window puts this in the clipboard."""
+    lines, left_out = applog.last_runs(LOG_LINES, LOG_CHARS)
+    crash = applog.crash_tail()
+    out = [f"openExpress {__version__} ({_install_type()}), {_os_name()}, {_desktop()}"]
+    if left_out:
+        out.append(f"({left_out} earlier line{'' if left_out == 1 else 's'} left out)")
+    out += lines or ["(no log of the window or of a command)"]
     if crash:
-        out += (f"### Crash log (last {len(crash)} lines of crash.log)\n```\n"
-                + "\n".join(crash) + "\n```\n")
-    return out
-
-
-def form_log(lines: list[str], crash: list[str] | None = None) -> str:
-    """The end of the log (and of crash.log, when there is one) to paste into the "Log" field
-    of the issue forms or into a comment: the lines without the headings of with_log, between
-    lines of tildes. An issue opened from the window never has the log in its address; the
-    window puts this in the clipboard."""
-    out = "\n".join(lines) + "\n" if lines else "(no log file)\n"
-    if crash:
-        out += (f"\n# Crash log (last {len(crash)} lines of crash.log)\n"
-                + "\n".join(crash) + "\n")
-    # Tildes make a block of code in a comment too; in the "Log" field, which GitHub shows as
-    # code between backticks itself, they close nothing and are only two lines more. No line
-    # of the log closes the fence: it is longer than any run of tildes a line begins with.
-    longest = max((len(t) - len(t.lstrip("~")) for t in
-                   (line.lstrip(" ") for line in out.splitlines())), default=0)
+        out += ["", f"# Crash log (last {len(crash)} lines of crash.log)", *crash]
+    # Of tildes: the "Log" field is shown as code between backticks by GitHub itself, which
+    # backticks here would close. No line of the log closes the fence: it is longer than any run
+    # of tildes a line begins with.
+    longest = max(len(t) - len(t.lstrip("~")) for t in (line.lstrip(" ") for line in out))
     fence = "~" * max(3, longest + 1)
-    return f"{fence}\n{out}{fence}\n"
+    return "\n".join([fence, *out, fence]) + "\n"
+
+
+def with_log(text: str, block: str) -> str:
+    """The report followed by the log (`block`: log_block)."""
+    return f"{text}\n### Log\n{block}"
 
 
 def issue_url(text: str, model: str | None) -> str | None:
@@ -127,15 +124,18 @@ def _connection(storage: Storage) -> str:
     return "MTP" if storage.label.lower().startswith("mtp://") else "a folder on this computer"
 
 
+def _desktop() -> str:
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP") or "unknown"
+    return f"{desktop} ({os.environ.get('XDG_SESSION_TYPE') or 'unknown'})"
+
+
 def _system(logged_in: bool | None) -> list[str]:
     """The section of the system, the same with a device or without."""
-    desktop = os.environ.get("XDG_CURRENT_DESKTOP") or "unknown"
-    session = os.environ.get("XDG_SESSION_TYPE") or "unknown"
     lines = [
         "### System",
         f"- openExpress: {__version__} ({_install_type()})",
         f"- OS: {_os_name()}",
-        f"- Desktop: {desktop} ({session})",
+        f"- Desktop: {_desktop()}",
         f"- Python: {sys.version.split()[0]}",
     ]
     if logged_in is not None:

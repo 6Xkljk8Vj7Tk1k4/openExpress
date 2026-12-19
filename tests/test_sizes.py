@@ -250,8 +250,8 @@ def test_log_size_in_a_report_survives_the_second_filter(log_file):
     from openexpress import applog, report
 
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    log_file.write_text(f"download: {applog.size(6_657_384_448)} from example.org\n"
-                        "device 3987654321\n")
-    text = report.with_log("### System\n", applog.tail(report.LOG_LINES))
+    log_file.write_text("2026-12-20 10:00:00,000 gui[0a01] INFO openexpress.download: download: "
+                        f"{applog.size(6_657_384_448)} from example.org\ndevice 3987654321\n")
+    text = report.log_block()
     assert "download: 6_657_384_448 B from example.org" in text
     assert "3987654321" not in text and "device <number>" in text

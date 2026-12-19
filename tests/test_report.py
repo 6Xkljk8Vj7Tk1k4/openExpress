@@ -2,8 +2,9 @@ import pytest
 from fakes import device_session, in_language, window_methods
 from fakes import window as stand_in
 
-from openexpress import report
-from openexpress.device.storage import LocalStorage
+from openexpress import __version__, report
+from openexpress.device.gio_storage import NoDevice
+from openexpress.device.storage import DeviceNotResponding, LocalStorage
 from openexpress.device.xmldevice import parse
 
 
@@ -172,6 +173,96 @@ def _write_log(log_file, lines):
     log_file.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
 
 
+def _ran(run: str, command: str, *said: str) -> list[str]:
+    """The lines of the log of one made-up run (`run`: "gui[0a01]") of `command`."""
+    words = [f"start: {command} (openExpress 0.1)", *said, f"end: {command}, exit code 0, 1.0 s"]
+    return [f"2026-12-20 10:00:00,000 {run} INFO openexpress.cli: {w}" for w in words]
+
+
+def _pasted(out: str) -> list[str]:
+    """The lines of the log in what `report --log` prints: one block, the line of the program
+    and the system first in it."""
+    lines = out.splitlines()
+    assert lines[0] == lines[-1] == "~~~" and lines.count("~~~") == 2 and out.endswith("\n")
+    assert lines[1].startswith(f"openExpress {__version__} (")
+    return lines[2:-1]
+
+
+def test_report_log_prints_one_block_after_one_sentence(log_file):
+    """What the terminal shows: one sentence, then the block to paste, nothing after it; the
+    sentence alone goes to stderr, so a file it is sent to has the block only."""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    from openexpress.cli import main
+
+    _write_log(log_file, _ran("gui[0a01]", "gui", "a window"))
+    shown, sent = io.StringIO(), io.StringIO()
+    with redirect_stdout(shown), redirect_stderr(shown):
+        assert main(["report", "--log"]) == 0
+    with redirect_stdout(sent), redirect_stderr(io.StringIO()):
+        assert main(["report", "--log"]) == 0
+    assert _pasted(sent.getvalue()) == _ran("gui[0a01]", "gui", "a window")
+    assert shown.getvalue() == (
+        "Copy the block below, with both ~~~ lines, into a comment or the \u201cLog\u201d field of "
+        "the form. It is filtered, but read it before you send it.\n\n" + sent.getvalue())
+
+
+@pytest.mark.parametrize("error", [NoDevice, DeviceNotResponding])
+def test_report_log_gives_the_log_at_once_without_asking_the_device(monkeypatch, log_file, capsys,
+                                                                   error):
+    """No device, or one that stopped responding: the log is printed, and nothing waits for the
+    device or opens it."""
+    from openexpress import cli
+
+    asked = []
+
+    def opened(args):
+        asked.append(args.cmd)
+        raise error("made up")
+
+    monkeypatch.setattr(cli, "open_storage", opened)
+    _write_log(log_file, _ran("gui[0a01]", "gui", "a window"))
+    assert cli.main(["report", "--log"]) == 0
+    assert asked == []
+    assert _pasted(capsys.readouterr().out) == _ran("gui[0a01]", "gui", "a window")
+
+
+@pytest.mark.parametrize("last", ["cli[0c03]", "watch[0c03]"], ids=["command", "watcher"])
+def test_report_log_has_the_last_two_windows_and_the_last_command(log_file, capsys, last):
+    """The runs of the window before the last two, the commands before the last one (the
+    background watcher counts as one) and every run of `report` are left out; the lines of a
+    traceback stay with their run, also when two runs write at once."""
+    from openexpress.cli import main
+
+    first, second = _ran("gui[0b01]", "gui", "second"), _ran("gui[0b02]", "gui", "third")
+    second[1:2] = [second[1], "Traceback (most recent call last):", "ValueError: made up"]
+    command = _ran(last, "sync --apply")
+    wanted = [*first, second[0], command[0], *second[1:], *command[1:]]
+    _write_log(log_file.with_name(log_file.name + ".1"),
+               _ran("gui[0a01]", "gui", "first") + first[:1])
+    _write_log(log_file, [*first[1:], *_ran("cli[0c01]", "maps"), *_ran("cli[0c02]", "report"),
+                          *wanted[len(first):], *_ran("cli[0c04]", "report --log")])
+    assert main(["report", "--log"]) == 0
+    assert _pasted(capsys.readouterr().out) == wanted
+
+
+@pytest.mark.parametrize(("count", "size", "kept"), [(250, 10, 200), (100, 900, 32)],
+                         ids=["lines", "characters"])
+def test_report_log_leaves_out_the_oldest_lines_of_a_long_log(log_file, capsys, count, size,
+                                                              kept):
+    """At most 200 lines and 30,000 characters: the oldest go, and the block says how many."""
+    from openexpress.cli import main
+
+    ran = _ran("gui[0a01]", "gui", *("x" * size for _n in range(count - 2)))
+    _write_log(log_file, ran)
+    assert main(["report", "--log"]) == 0
+    said, *lines = _pasted(capsys.readouterr().out)
+    assert said == f"({count - kept} earlier lines left out)"
+    assert lines == ran[-kept:]
+    assert len("\n".join(lines)) < 30_000
+
+
 def test_cli_report_says_where_the_log_is_and_leaves_it_out(device_root, xdg, log_file, capsys,
                                                             monkeypatch, tmp_path):
     from openexpress.cli import main
@@ -187,61 +278,28 @@ def test_cli_report_says_where_the_log_is_and_leaves_it_out(device_root, xdg, lo
     assert str(tmp_path) not in out.err
 
 
-def test_cli_report_with_log_prints_the_filtered_end(device_root, xdg, log_file, capsys):
-    """The log alone, to paste into the "Log" field of the form or into a comment (the
-    report is in the address): no heading, between two lines of tildes."""
+def test_report_log_is_filtered_once_more(log_file, capsys):
+    """A line written before a rule existed is filtered when it is printed."""
     from openexpress.cli import main
 
-    assert main(["--path", str(device_root), "info"]) == 0  # something to show
-    capsys.readouterr()
-    with open(log_file, "a", encoding="utf-8") as f:
-        # As if written before a rule existed: the report filters again.
-        f.write("old line: device 3987654321 at mtp://091e_51b4_0000abcdef12/ for a@example.org\n")
-    assert main(["--path", str(device_root), "report", "--log"]) == 0
-    out = capsys.readouterr()
-    log_part = out.out
-    assert "### " not in log_part and "```" not in log_part
-    lines = log_part.splitlines()
-    assert len(lines) == 6 and lines[0] == lines[-1] == "~~~" and log_part.endswith("\n")
-    assert "start: info --path" in log_part and "start: report --path --log" in log_part
-    assert "old line: device <number> at mtp://<device>/ for <email>" in log_part
-    for secret in ("3987654321", "0000abcdef12", "a@example.org", str(device_root), "1234567890"):
-        assert secret not in out.out
-    assert "read it before you send it" in out.err
+    _write_log(log_file, _ran("gui[0a01]", "gui", "old line: device 3987654321 at "
+                              "mtp://091e_51b4_0000abcdef12/ for a@example.org"))
+    assert main(["report", "--log"]) == 0
+    assert _pasted(capsys.readouterr().out) == _ran(
+        "gui[0a01]", "gui", "old line: device <number> at mtp://<device>/ for <email>")
 
 
-def test_cli_report_with_log_prints_what_the_window_puts_in_the_clipboard(
-        device_root, xdg, log_file, capsys, monkeypatch):
-    """`report --log` prints the same text as "Open on GitHub" puts in the clipboard
-    (report.form_log): ready for the "Log" field of the form, the end of crash.log after it."""
-    from openexpress import applog
-    from openexpress.cli import main
-
-    monkeypatch.setattr(applog, "tail", lambda count=200: ["one", "device <number>"])
-    monkeypatch.setattr(applog, "crash_tail", lambda: ["Fatal Python error"])
-    assert main(["--path", str(device_root), "report", "--log"]) == 0
-    out = capsys.readouterr()
-    assert out.out == ("~~~\none\ndevice <number>\n\n# Crash log (last 1 lines of crash.log)\n"
-                       "Fatal Python error\n~~~\n")
-    assert out.out == report.form_log(["one", "device <number>"], ["Fatal Python error"])
-    assert ("The end of the log is printed above. It is filtered, but read it before you "
-            "send it.") in out.err.splitlines()
-
-
-def test_the_log_to_paste_is_fenced_with_tildes():
-    """Pasted into a comment on GitHub, the log is a block of code too, not one paragraph
-    with its <path> and <user> eaten as tags. The fence is of tildes: in the form's
-    "Log" field, which GitHub puts between backticks itself, it does not close that block
-    and shows only as two lines more."""
-    assert report.form_log(["one", "two"]) == "~~~\none\ntwo\n~~~\n"
-    assert report.form_log([]) == "~~~\n(no log file)\n~~~\n"
-
-
-def test_no_line_of_the_log_closes_its_fence():
+def test_no_line_of_the_log_closes_its_fence(log_file):
     """A line that begins with tildes (also after spaces) could close a fence as long as
     them: the fence is longer than any."""
-    text = report.form_log(["~~~ made up", "a"], ["  ~~~~~ also made up"])
-    assert text.startswith("~~~~~~\n~~~ made up\na\n") and text.endswith("~~~~~~\n")
+    from openexpress import applog
+
+    ran = _ran("gui[0a01]", "gui")
+    _write_log(log_file, [ran[0], "~~~ made up", ran[1]])
+    applog.crash_path().write_text("  ~~~~~ also made up\n", encoding="utf-8")
+    lines = report.log_block().splitlines()
+    assert lines[0] == lines[-1] == "~~~~~~"
+    assert "~~~ made up" in lines and "  ~~~~~ also made up" in lines
 
 
 def test_the_words_about_pasting_the_log_in_polish():
@@ -250,55 +308,38 @@ def test_the_words_about_pasting_the_log_in_polish():
     with in_language("pl"):
         window = _("The log is in your clipboard. Paste it into the \u201cLog\u201d field of the "
                    "form or into a comment.")
-        cli = _("The log is not in the address: paste it into the \u201cLog\u201d field of the "
-                "form or into a comment.")
+        cli = _("Copy the block below, with both ~~~ lines, into a comment or the \u201cLog\u201d "
+                "field of the form. It is filtered, but read it before you send it.")
     # Hard spaces after the one-letter words (tools/po-hard-spaces.py).
     assert window == ("Log jest w\u00a0schowku. Wklej go w\u00a0pole \u201eLog\u201d formularza albo "
                       "w\u00a0komentarz.")
-    assert cli == ("Logu nie ma w\u00a0adresie: wklej go w\u00a0pole \u201eLog\u201d formularza "
-                   "albo w\u00a0komentarz.")
+    assert cli == ("Skopiuj blok poniżej, razem z\u00a0obiema liniami ~~~, do komentarza albo "
+                   "w\u00a0pole \u201eLog\u201d formularza. Jest przefiltrowany, ale przeczytaj go "
+                   "przed wysłaniem.")
 
 
 def test_the_report_has_plain_spaces(device_root, log_file):
     """Text for GitHub: no hard space, also in a Polish session and in a line of the log
     written with one."""
-    from openexpress import applog
-
     with in_language("pl"):
         st = LocalStorage(device_root)
         text = report.build(parse(st.read("GARMIN/GarminDevice.xml")), st, logged_in=True)
-    _write_log(log_file, ["old: plik z\u00a0urządzenia, 2,5\u00a0MB"])
-    tail = applog.tail(report.LOG_LINES)
-    assert tail == ["old: plik z urządzenia, 2,5 MB"]
-    assert "\u00a0" not in report.with_log(text, tail)
+    _write_log(log_file, _ran("gui[0a01]", "gui", "old: plik z\u00a0urządzenia, 2,5\u00a0MB"))
+    whole = report.with_log(text, report.log_block())
+    assert "old: plik z urządzenia, 2,5 MB" in whole and "\u00a0" not in whole
 
 
-def test_only_the_last_200_lines_are_attached(log_file):
-    from openexpress import applog
-
-    _write_log(log_file.with_name(log_file.name + ".1"), [f"older {n}" for n in range(150)])
-    _write_log(log_file, [f"line {n}" for n in range(120)])
-    tail = applog.tail(report.LOG_LINES)
-    assert len(tail) == 200 and tail[0] == "older 70" and tail[-1] == "line 119"
-    assert applog.tail(3) == ["line 117", "line 118", "line 119"]
-    text = report.with_log("### System\n", tail)
-    assert text.startswith("### System\n\n### Log (last 200 lines)\n```\nolder 70\n")
-
-
-def test_report_without_a_log_file_says_so(log_file):
-    from openexpress import applog
-
-    assert applog.tail() == []
-    assert report.with_log("### System\n", []) == "### System\n\n### Log\n(no log file)\n"
+def test_report_log_without_a_log_file_says_so(log_file):
+    assert _pasted(report.log_block()) == ["(no log of the window or of a command)"]
 
 
 def test_window_copies_exactly_what_it_shows(log_file):
     from openexpress.gui.app import MainWindow
 
-    _write_log(log_file, ["one", "device 3987654321"])
+    _write_log(log_file, _ran("gui[0a01]", "gui"))
     assert MainWindow._report_and_log("### Device\n", False)[0] == "### Device\n"  # the default
     assert MainWindow._report_and_log("### Device\n", True)[0] == (
-        "### Device\n\n### Log (last 2 lines)\n```\none\ndevice <number>\n```\n")
+        f"### Device\n\n### Log\n{report.log_block()}")
 
 
 # --- the window: Open on GitHub fills in the form ----------------------------------------------
@@ -397,7 +438,8 @@ def test_open_on_github_puts_the_log_in_the_clipboard(monkeypatch, device_root, 
     open to say where to paste it."""
     from urllib.parse import parse_qs, urlsplit
 
-    _write_log(log_file, ["one", "device 3987654321"])
+    ran = _ran("gui[0a01]", "gui", "a window")
+    _write_log(log_file, ran)
     dialog, text, opened, copied, said = _report_dialog(monkeypatch, device_root)
     assert _note(dialog) == (False, ("The log is in your clipboard. Paste it into the "
                                      "\u201cLog\u201d field of the form or into a comment."))
@@ -407,8 +449,8 @@ def test_open_on_github_puts_the_log_in_the_clipboard(monkeypatch, device_root, 
     # The form has a "Log" field of its own: pasting into a field filled in from the address
     # loses what is pasted.
     assert parse_qs(urlsplit(url).query)["report"][0] == text
-    assert "device <number>" not in url and "### Log" not in url
-    assert copied == ["~~~\none\ndevice <number>\n~~~\n"]
+    assert "a%20window" not in url and "%23%23%23%20Log" not in url
+    assert [_pasted(text) for text in copied] == [ran]
     assert _note(dialog)[0] is True and said == []
     # A toast on the window would be missed once the browser comes up.
     assert not dialog.get_can_close()  # it stays open with the sentence
@@ -418,27 +460,29 @@ def test_open_on_github_puts_the_log_in_the_clipboard(monkeypatch, device_root, 
 def test_the_crash_log_goes_to_the_log_field_too(monkeypatch, device_root, log_file):
     from openexpress import applog
 
-    _write_log(log_file, ["one"])
+    ran = _ran("gui[0a01]", "gui")
+    _write_log(log_file, ran)
     applog.crash_path().write_text("Fatal Python error\n", encoding="utf-8")
     dialog, text, opened, copied, said = _report_dialog(monkeypatch, device_root)
     _attach_log(dialog)
     dialog.emit("response", "open")
-    assert copied == ["~~~\none\n\n# Crash log (last 1 lines of crash.log)\nFatal Python error\n~~~\n"]
+    assert [_pasted(text) for text in copied] == [
+        [*ran, "", "# Crash log (last 1 lines of crash.log)", "Fatal Python error"]]
 
 
 @pytest.mark.needs_display
 def test_copy_puts_the_report_and_the_log_in_the_clipboard(monkeypatch, device_root, log_file):
-    _write_log(log_file, ["one"])
+    _write_log(log_file, _ran("gui[0a01]", "gui"))
     dialog, text, opened, copied, said = _report_dialog(monkeypatch, device_root)
     _attach_log(dialog)
     dialog.emit("response", "copy")
-    assert copied == [report.with_log(text, ["one"])] and said == ["Report copied"]
+    assert copied == [report.with_log(text, report.log_block())] and said == ["Report copied"]
     assert opened == [] and _note(dialog)[0] is False
 
 
 @pytest.mark.needs_display
 def test_the_sentence_about_the_log_in_polish(monkeypatch, device_root, log_file):
-    _write_log(log_file, ["one"])
+    _write_log(log_file, _ran("gui[0a01]", "gui"))
     with in_language("pl"):
         dialog, _text, _opened, _copied, _said = _report_dialog(monkeypatch, device_root)
     assert _note(dialog)[1] == ("Log jest w\u00a0schowku. Wklej go w\u00a0pole \u201eLog\u201d "
@@ -457,12 +501,12 @@ def test_the_report_alone_fits_an_address_with_room_to_spare(device_root):
 @pytest.mark.needs_display
 def test_open_on_github_with_a_report_too_long_copies_it(monkeypatch, device_root, log_file):
     monkeypatch.setattr(report, "MAX_URL", 100)
-    _write_log(log_file, ["one"])
+    _write_log(log_file, _ran("gui[0a01]", "gui"))
     dialog, text, opened, copied, said = _report_dialog(monkeypatch, device_root)
     _attach_log(dialog)
     dialog.emit("response", "open")
     assert opened == [report.ISSUE_URL]  # the empty form
-    assert copied == [report.with_log(text, ["one"])]  # everything that is shown
+    assert copied == [report.with_log(text, report.log_block())]  # everything that is shown
     assert said == ["Report copied: paste it into the form"]
 
 
@@ -482,7 +526,7 @@ def test_open_on_github_without_a_device_fills_in_what_is_on_usb(monkeypatch, de
 
 @pytest.mark.needs_display
 def test_open_on_github_in_polish(monkeypatch, device_root, log_file):
-    _write_log(log_file, ["one"])
+    _write_log(log_file, _ran("gui[0a01]", "gui"))
     with in_language("pl"):
         dialog, _text, _opened, _copied, said = _report_dialog(monkeypatch, device_root)
         _attach_log(dialog)
@@ -515,33 +559,15 @@ def test_cli_report_prints_an_address_with_the_report(device_root, xdg, log_file
     assert "The log is not in the address" not in out.err
 
 
-def test_cli_report_with_log_keeps_the_log_out_of_the_address(device_root, xdg, log_file,
-                                                              capsys, monkeypatch):
-    from openexpress.cli import main
-
-    # One free space for both reports: the disk's own changes while other tests write to it.
-    monkeypatch.setattr(LocalStorage, "free_space", lambda self: 6_553_600_000)
-    _write_log(log_file, ["a line of the log"])
-    assert main(["--path", str(device_root), "report", "--log"]) == 0
-    out = capsys.readouterr()
-    st = LocalStorage(device_root)
-    report_text = report.build(parse(st.read("GARMIN/GarminDevice.xml")), st, False)
-    assert report.issue_url(report_text, "Test watch") in out.err
-    assert "a line of the log" in out.out and "a%20line%20of%20the%20log" not in out.err
-    assert ("The log is not in the address: paste it into the \u201cLog\u201d field of the "
-            "form or into a comment.") in out.err
-    assert "read it before you send it" in out.err
-
-
 def test_cli_report_too_long_for_an_address_gives_the_empty_form(device_root, xdg, log_file,
                                                                  capsys, monkeypatch):
     from openexpress.cli import main
 
     monkeypatch.setattr(report, "MAX_URL", 100)
-    assert main(["--path", str(device_root), "report", "--log"]) == 0
+    assert main(["--path", str(device_root), "report"]) == 0
     err = capsys.readouterr().err
     assert (f"Paste it into a device report: {report.ISSUE_URL}\n") in err
-    assert "Open this address" not in err and "not in the address" not in err
+    assert "Open this address" not in err
 
 
 def test_cli_report_address_in_polish(device_root, xdg, log_file, capsys):
@@ -549,15 +575,13 @@ def test_cli_report_address_in_polish(device_root, xdg, log_file, capsys):
     from openexpress.cli import main
 
     try:
-        assert main(["--path", str(device_root), "--lang", "pl", "report", "--log"]) == 0
+        assert main(["--path", str(device_root), "--lang", "pl", "report"]) == 0
     finally:
         i18n.setup("en")
     err = capsys.readouterr().err
     assert ("Ten raport nie zawiera numeru seryjnego, numeru Unit ID ani adresu "
             "e-mail. Otwórz ten adres, aby zacząć zgłoszenie z wypełnionym raportem: "
             "https://github.com/") in err
-    assert ("Logu nie ma w adresie: wklej go w pole \u201eLog\u201d formularza albo "
-            "w komentarz.") in err
 
 
 # --- the forms on GitHub -----------------------------------------------------------------------

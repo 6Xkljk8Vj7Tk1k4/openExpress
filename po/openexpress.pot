@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.18.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 16:58+0100\n"
+"POT-Creation-Date: 2026-12-18 21:54+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1625,6 +1625,15 @@ msgid_plural "max. {count} apps, {size}"
 msgstr[0] ""
 msgstr[1] ""
 
+#. TRANSLATORS: `openexpress report --log`, before the log it prints between two lines of
+#. "~~~"; “Log” is the name of a field of the form on GitHub, not translated
+#: openexpress/cli.py
+#, python-brace-format
+msgid ""
+"Copy the block below, with both ~~~ lines, into a comment or the “Log” field "
+"of the form. It is filtered, but read it before you send it."
+msgstr ""
+
 #. TRANSLATORS: before the hints of `openexpress report` when no device could be opened
 #: openexpress/cli.py
 #, python-brace-format
@@ -1643,20 +1652,6 @@ msgstr ""
 msgid ""
 "This report contains no serial number, Unit ID or e-mail. Paste it into a "
 "device report: {url}"
-msgstr ""
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The end of the log is printed above. It is filtered, but read it before you "
-"send it."
-msgstr ""
-
-#: openexpress/cli.py
-#, python-brace-format
-msgid ""
-"The log is not in the address: paste it into the “Log” field of the form or "
-"into a comment."
 msgstr ""
 
 #: openexpress/cli.py
@@ -4859,8 +4854,7 @@ msgid "Interrupted."
 msgstr ""
 
 #. TRANSLATORS: CLI, under the words of an error nobody foresaw; "openexpress report
-#. --log" is a command, not to be translated; it prints the address of a device report
-#. filled in and the log to paste into it
+#. --log" is a command, not to be translated; it prints the log and where to paste it
 #: openexpress/cli.py
 #, python-brace-format
 msgid ""
