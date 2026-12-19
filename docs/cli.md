@@ -65,10 +65,10 @@ Options before the command:
 - `-v`: more detail;
 - `--no-wait`: fail at once instead of waiting for a device that is starting (see below);
 - `--device-uri URI`: one MTP device when several are connected;
-- `--path DIR`: a folder with a copy of a device's files instead of a device (`diagnostics`
-  keeps what it copies of it apart from the device's own records; `maps` only checks it, and
-  refuses `--apply`, as which way Garmin installs a device's maps only the connected device
-  tells);
+- `--path DIR`: a folder with a copy of a device's files instead of a device. `diagnostics` keeps
+  what it copies of it apart from the device's own records. `maps` only checks Garmin's maps there
+  and refuses `--apply` for them: install, update or remove them on the connected device. Maps of
+  your own can still be added and removed;
 - `--version`.
 
 `--no-wait`, `--device-uri` and `--path` also go after a command that opens a device
@@ -83,8 +83,9 @@ A Garmin device needs a moment to start after it is plugged in. Commands wait fo
 (up to 45 seconds) and the window shows that the device is starting; `--no-wait` makes a
 command fail at once instead.
 
-While a sync, a backup or a write is running, the window shows **Do not unplug the device**
-and the command-line tool prints the same warning when it starts such an operation.
+While a sync, a backup or a write is running, or a page reads the device, the window shows **Do not
+unplug the device**; the command-line tool prints the same warning when it starts a sync, a backup
+or a write.
 
 Long tasks (a sync, updates, maps, apps, music, a backup, diagnostic files) say how far they are
 in one line that updates in place, and the window in its bar at the bottom: what is done and to

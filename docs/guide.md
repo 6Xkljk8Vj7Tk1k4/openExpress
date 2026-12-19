@@ -106,6 +106,20 @@ you tick that too. Nothing changes on the device or on your Garmin account. From
 with the device unplugged: `openexpress devices --forget N --apply` (without `--apply` it only says
 what would go).
 
+### While the device is read
+
+The pages read the device one at a time, the one you are looking at first. A page whose turn has not
+come yet shows its name and *Waiting for another operation to finish.*; it is read by itself when
+its turn comes. While another task runs, Device Status already shows what it knows without asking
+the device.
+
+When the device is also at work for something else, for example a copy in the file manager, reading
+a page takes longer, and the page says *The device is busy, so this takes longer.*
+
+The bar at the bottom of the window says what openExpress is doing and, while it uses the device,
+**Do not unplug the device**. Right after a device is connected it may say *Reading the Error Logs…*
+for a moment.
+
 ## Application window and background sync
 
 In both versions, turn on **Background Sync** in Preferences or on the device page (from source
@@ -830,12 +844,13 @@ formats.
 ## A device that stops responding
 
 Over MTP a device can stop answering in the middle of a read: its MTP session hangs while the cable
-and USB are fine, and a program waiting for it would wait for ever. openExpress waits at most 30 s
-for each answer of the device (a part of a folder's listing, a part of a file, a file's size and
-time, the free space). The time counts from the last answer, so a large file that comes steadily is
-read whole, however long it takes. With no answer by then the operation ends with *The device
-stopped responding. Unplug it and plug it in again.*, and nothing more is asked of that device until
-it is unplugged, as its connection (gvfs) stays blocked:
+and USB are fine, and a program waiting for it would wait for ever. openExpress gives up once the
+device has answered nothing for a while and no other program is at work with it. A large file that
+comes steadily is read whole, however long it takes, and a slow watch is not given up while it still
+answers. While another program copies files to the device, openExpress goes on waiting, though not
+for ever. When it gives up, the operation ends with *The device stopped responding. Unplug it and
+plug it in again.*, and nothing more is asked of that device until it is unplugged, as its
+connection (gvfs) stays blocked:
 
 - A sync stops. The files it uploaded before stay uploaded; a file from Garmin Connect that was
   not written to the device is not acknowledged, so it comes again with the next sync. A backup
@@ -845,11 +860,11 @@ it is unplugged, as its connection (gvfs) stays blocked:
   connected work as usual. The banner goes away once the device is unplugged or restarted.
 
 Unplug the cable and plug it in again: that ends the hung session in the device. A window
-started again before that finds out at its first read of the device, after about 35 s. Writing
-to the device has no such limit; after a stall a write fails at once. The
+started again before that finds out at its first read of the device. Writing to the device has no
+such limit; after a stall a write fails at once. The
 [log](troubleshooting.md#log-file) says how long the device had been idle before it stopped, how
 long its connection had been open and whether openExpress had mounted the device, never a file
-name; an answer that took more than 5 s is noted too.
+name; a slow answer is noted too.
 
 ## Configuration
 

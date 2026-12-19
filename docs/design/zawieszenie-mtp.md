@@ -7,9 +7,9 @@ Status: implemented. D3 (a request that keeps the device busy) is put off; D13 i
 A device connected over MTP can stop answering in the middle of a read. Before this change the
 program then waited for ever: the bar stood still, the window answered but the task never ended,
 and only killing `gvfsd-mtp` and unplugging the device ended it. This design puts a limit on
-every read from the device through gvfs: after 30 s without any progress the read is given up,
-the user is told that the device stopped responding and to unplug it and plug it in again, and
-nothing else is tried on that device until it is.
+every read from the device through gvfs: after 30 s without any progress (what counts as progress:
+section 6, risk 1) the read is given up, the user is told that the device stopped responding and to
+unplug it and plug it in again, and nothing else is tried on that device until it is.
 
 In scope, for a device over MTP through gvfs (`GioStorage`):
 
@@ -416,9 +416,11 @@ its next sync comes with the next mount of the device.
 
 ## 6. Risks
 
-1. **A device that is slow but not stalled.** A step of more than 30 s ends as a stall. Nothing
-   of the kind has been seen in reads; the slowest waits measured are mounts, which keep their
-   own limits.
+1. **A device that is slow but not stalled.** gvfs serves one operation at a time, so a step may
+   only wait for its turn: the limit counts from the device's last answer to any step of the
+   program. While the kernel's count of the device's USB requests grows (`urbnum` in `/sys`),
+   another program is at work with it: the limit counts anew, up to `STEP_MOST_S` without an
+   answer to the program. Without that count the limit stands as it is.
 2. **The speed of reads in chunks.** A whole read (`load_contents`) reads in its own way; chunks
    of 256 KiB, each waited for (a main context and a timer a chunk), could be faster or slower.
    Measured on a fēnix 8, they are as fast as the whole reads were; the chunk size can change.

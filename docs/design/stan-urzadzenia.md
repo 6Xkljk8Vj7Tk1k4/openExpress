@@ -91,6 +91,7 @@ A card with a round icon in the colour of the state, a title and one line.
 | Little space (decided) | free space below the smaller of 10 % of the capacity and 500 MB: devices hold from some megabytes to tens of gigabytes, so a share alone would warn a large device too late and a size alone a small one always | `dialog-warning-symbolic`, warning | Little Free Space | Mało wolnego miejsca |
 | Error logs not read | none of the above, and the device's error logs could not all be read (also when their folder cannot be listed): whether it crashed is not known | `dialog-question-symbolic`, no colour | Error Logs Not Read | Nie odczytano dzienników błędów |
 | Reading | the counts are not known yet | a spinner | Reading the Device… | Odczyt urządzenia… |
+| Waiting | the app is still reading the device's error logs, right after you connect it. While another task runs, such as a sync or a write, the page instead shows what it can without the device, under a banner. | a spinner | Device Status, under it “Waiting for another operation to finish.” | Stan urządzenia, pod nim „Czeka na zakończenie innej operacji.” |
 
 The line under it: "Last one {when} · the same error each time · {free} free" / "Ostatnia {when}
 · za każdym razem ten sam błąd · {free} wolne" (parts left out when they do not apply). Both

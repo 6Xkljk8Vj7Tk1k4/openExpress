@@ -124,8 +124,8 @@ same notice again. The menu's *Report a Device or Problem…* gives the report o
 No page of a device opens, as nothing is opened.
 
 **Command line.** Every command that opens a device (`info`, `status`, `sync`, `updates`…)
-ends at once with the notice of D4 and exit code 1 (D5). `report` and `report --log` give
-the report without a device (D6). `devices` lists the remembered devices only: unchanged.
+ends at once with the notice of D4 and exit code 1 (D5). `report` gives the report without a
+device (D6), `report --log` the log alone. `devices` lists the remembered devices only: unchanged.
 
 **Log.** The line of the USB state names the new state like the others ("device: not
 available after 0.0 s, USB state: unsupported (091e:0b89), waiting: …"), and once for each such
