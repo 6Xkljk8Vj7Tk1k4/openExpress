@@ -140,6 +140,7 @@ permissions](#flatpak-permissions)).
 | fēnix 6 Pro | MTP | [#74](https://github.com/TomaszBojanowski/openExpress/issues/74) |
 | fēnix 5X | MTP | [#27](https://github.com/TomaszBojanowski/openExpress/issues/27) |
 | Instinct 3 – 45mm Tactical | MTP | [#21](https://github.com/TomaszBojanowski/openExpress/issues/21) |
+| Enduro 3 | MTP | [#120](https://github.com/TomaszBojanowski/openExpress/issues/120) |
 | Edge 1040 | MTP | [#8](https://github.com/TomaszBojanowski/openExpress/issues/8), [#10](https://github.com/TomaszBojanowski/openExpress/issues/10) |
 | Edge 540 | MTP | [#18](https://github.com/TomaszBojanowski/openExpress/issues/18), [#28](https://github.com/TomaszBojanowski/openExpress/issues/28) |
 | Drive 53 EX | MTP | a user; [#42](https://github.com/TomaszBojanowski/openExpress/issues/42) |
