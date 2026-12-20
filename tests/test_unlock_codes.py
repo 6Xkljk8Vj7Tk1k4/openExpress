@@ -184,3 +184,18 @@ def test_a_file_kept_for_a_newer_map_gets_no_code(served, device_root, filename)
     assert (garmin / "gmapprom7.unl").read_bytes() == CODE.encode()
     assert (garmin / filename).read_bytes() == b"newer terrain"
     assert not (garmin / filename).with_suffix(".unl").exists()
+
+
+@pytest.mark.parametrize("there", [True, False], ids=["code there", "code taken in"])
+def test_removing_a_map_removes_its_code(served, device_root, capsys, there):
+    """The code still beside the map goes with it, and the code of another map stays; a code the
+    device has taken in is not named among the files."""
+    garmin = device_root / "GARMIN"
+    device_lists(device_root, (IMAGE[1], 26, 20, "Garmin", "gmapsup6.img"))
+    for name in ("gmapsup6.img", "gmapsup6.gma", "gmapprom1.unl", *(["gmapsup6.unl"] * there)):
+        (garmin / name).write_bytes(b"made up")
+    served(MapServer([offered_map(NORTH, [IMAGE], state=1, remove=[
+        ("Garmin/gmapsup6.img", IMAGE[1]), "Garmin/gmapsup6.gma"])]))
+    assert main(["maps", "remove", NORTH, "--apply"]) == 0
+    assert ("Garmin/gmapsup6.unl" in capsys.readouterr().out) is there
+    assert [p.name for p in garmin.glob("gmap*")] == ["gmapprom1.unl"]

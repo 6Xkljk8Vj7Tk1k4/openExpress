@@ -289,8 +289,9 @@ class UniversalMap:
     @property
     def device_paths(self) -> list[str]:
         """The places of its files on the device: where an install writes them, and the old files
-        the server names."""
-        return [*(written_as(self, f) for f in self.files), *self.files_to_remove]
+        the server names; with `older_maps` the code beside each image too."""
+        found = [*(written_as(self, f) for f in self.files), *self.files_to_remove]
+        return found + (_code_files(found) if self.older_maps else [])
 
     @property
     def in_place(self) -> bool:
@@ -1501,11 +1502,15 @@ def protected_files(maps: list[UniversalMap], target: UniversalMap) -> set[str]:
 def removal_list(maps: list[UniversalMap], target: UniversalMap, rewriting: bool) -> list[str]:
     """The files that go with `target`, removed or written anew (`rewriting`): those Garmin's
     server names, of a map newer on the device also those the device names (newer_files), none
-    that another map needs."""
+    that another map needs. With `older_maps` the code beside each of them goes too, when it is
+    still there."""
     keep = protected_files(maps, target)
     new = target.writes if rewriting else set()
     named = {p.casefold(): p for p in [*target.newer_files, *target.files_to_remove]}
-    return [p for low, p in named.items() if low not in keep | new]
+    going = [p for low, p in named.items() if low not in keep | new]
+    if target.older_maps:
+        going += [p for p in _code_files(going) if p.casefold() in (target.device_sizes or {})]
+    return going
 
 
 def _log_old_kept(m: UniversalMap, maps: list[UniversalMap]) -> None:
@@ -1555,6 +1560,11 @@ def written_as(m: UniversalMap, f: MapFile) -> str:
     """The path an install writes `f` to on the device: the one the server gives, or the one of
     the file it replaces (`install_paths`, a map written over the map the device has)."""
     return (m.install_paths or {}).get(f.device_path, f.device_path)
+
+
+def _code_files(paths: list[str]) -> list[str]:
+    """The place of the unlock code of each image among `paths`: beside it, under its name."""
+    return [p[:-4] + ".unl" for p in paths if p.casefold().endswith(".img")]
 
 
 def write_order(m: UniversalMap) -> list[MapFile]:
