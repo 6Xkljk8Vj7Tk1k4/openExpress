@@ -327,6 +327,74 @@ def test_an_invalid_device_entry_names_no_destination(served, device_root, folde
     assert not list(device_root.rglob("slot.img"))
 
 
+# Another map, whose files have another part number. The server offers it under the name the
+# device uses for North; another case, the same file on the device.
+SOUTH = "Made-up South"
+TAKEN = ("Garmin/GMAPPROM7.IMG", "006-D9005-43", b"another map " * 60)
+NORTH_OFFERED = ("Garmin/gmapprom5.img", IMAGE[1], IMAGE[2])
+REFUSED = f"Map “{SOUTH}” cannot be installed: it would replace a file of another map on the device"
+
+
+@pytest.mark.parametrize("old", [(), ("Garmin/gmapprom7.img",)], ids=["", "named as old"])
+@pytest.mark.parametrize("apply", [False, True])
+def test_a_map_never_replaces_a_file_of_another_map(served, device_root, capsys, apply, old):
+    """The device keeps North in gmapprom7.img and the server offers South under that name: South
+    is refused before anything is downloaded, and North stays, also when North has an update and
+    the server names its file among the old ones of South."""
+    device_lists(device_root, (IMAGE[1], 26, 20, "Garmin", "gmapprom7.img"))
+    (device_root / "GARMIN" / "gmapprom7.img").write_bytes(IMAGE[2])
+    server = served(MapServer([offered_map(NORTH, [NORTH_OFFERED], state=1),
+                               offered_map(SOUTH, [TAKEN], remove=old)])
+                    .holds(NORTH_OFFERED, TAKEN))
+    assert main(["maps", "install", SOUTH] + (["--apply"] if apply else [])) == 1
+    assert REFUSED in capsys.readouterr().err
+    assert server.asked == ["maps"]
+    assert (device_root / "GARMIN" / "gmapprom7.img").read_bytes() == IMAGE[2]
+
+
+def test_a_map_never_replaces_a_map_written_before_the_device_is_unplugged(
+        served, device_root, capsys):
+    """North is written and waits for the device to take it in, so the device's list does not
+    name it yet: South, offered under the same name, is refused all the same."""
+    server = served(MapServer([offered_map(NORTH, [IMAGE]),
+                               offered_map(SOUTH, [TAKEN])]).holds(IMAGE, TAKEN))
+    assert install(server) == 0
+    assert main(["maps", "install", SOUTH, "--apply"]) == 1
+    assert REFUSED in capsys.readouterr().err
+    assert (device_root / "GARMIN" / "gmapprom7.img").read_bytes() == IMAGE[2]
+
+
+def test_two_updates_under_one_name_do_not_replace_each_other(served, device_root, capsys):
+    """`maps update` writes North, then South under the same name: South is refused in the same
+    run, before the device tells anything new."""
+    served(MapServer([offered_map(NORTH, [IMAGE], state=1),
+                      offered_map(SOUTH, [TAKEN], state=1)]).holds(IMAGE, TAKEN))
+    assert main(["maps", "update", "--apply"]) == 1
+    assert REFUSED in capsys.readouterr().err
+    assert (device_root / "GARMIN" / "gmapprom7.img").read_bytes() == IMAGE[2]
+
+
+def test_a_name_listed_for_a_map_that_is_not_there_can_be_used(served, device_root):
+    """The device lists gmapprom7.img for another map without a version and has no such file:
+    nothing is replaced, so the map is installed there."""
+    device_lists(device_root, (IMAGE[1], 0, 0, "Garmin", "gmapprom7.img"))
+    server = served(MapServer([offered_map(SOUTH, [TAKEN])]).holds(TAKEN))
+    assert main(["maps", "install", SOUTH, "--apply"]) == 0
+    assert server.asked[-1] == "activate"
+    assert (device_root / "GARMIN" / "GMAPPROM7.IMG").read_bytes() == TAKEN[2]
+
+
+def test_an_old_file_under_another_part_number_is_replaced(served, device_root):
+    """The server offers the map under a new part number, in the place of its old file, and names
+    that one to remove: no other map has it, so the update is written."""
+    old = ("Garmin/gmapprom7.img", "006-D8000-10", b"old")
+    device_lists(device_root, (old[1], 26, 10, "Garmin", "gmapprom7.img"))
+    (device_root / "GARMIN" / "gmapprom7.img").write_bytes(old[2])
+    served(MapServer([offered_map(NORTH, [IMAGE], state=1, remove=[old])]).holds(IMAGE))
+    assert main(["maps", "update", "--apply"]) == 0
+    assert (device_root / "GARMIN" / "gmapprom7.img").read_bytes() == IMAGE[2]
+
+
 SKI = "Made-up Ski"
 NEW_SKI = ("Garmin/gmapprom4.img", "006-D7672-15", b"made-up slopes " * 30)
 OLD_SKI = [("006-D7672-14", 26, 20, "Garmin", "gmapski.img"),

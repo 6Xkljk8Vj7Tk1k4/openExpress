@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress 0.19.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 16:47+0100\n"
+"POT-Creation-Date: 2026-12-19 21:09+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -12405,12 +12405,18 @@ msgstr ""
 #: openexpress/maps.py
 #, python-brace-format
 msgid ""
-"Cannot be installed: Garmin does not offer this map in your account's country"
+"Cannot be installed: it would replace a file of another map on the device"
 msgstr ""
 
 #: openexpress/maps.py
 #, python-brace-format
 msgid "Cannot be installed: two map files would use the same path"
+msgstr ""
+
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Cannot be installed: Garmin does not offer this map in your account's country"
 msgstr ""
 
 #: openexpress/maps.py
@@ -12422,6 +12428,22 @@ msgstr ""
 #: openexpress/maps.py
 #, python-brace-format
 msgid "Cannot be installed: the server did not provide all of its files"
+msgstr ""
+
+#. TRANSLATORS: error of a map install: the file it would write is, on the device, a file of
+#. another map
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Map “{name}” cannot be installed: it would replace a file of another map on "
+"the device."
+msgstr ""
+
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Map “{name}” cannot be installed: two files would use the same path on the "
+"device."
 msgstr ""
 
 #. TRANSLATORS: {folder}: a folder the device hides from the file manager, e.g.
@@ -12447,13 +12469,6 @@ msgstr ""
 msgid ""
 "Map “{name}” cannot be installed: Garmin does not offer it in your account's "
 "country ({country})."
-msgstr ""
-
-#: openexpress/maps.py
-#, python-brace-format
-msgid ""
-"Map “{name}” cannot be installed: two files would use the same path on the "
-"device."
 msgstr ""
 
 #: openexpress/maps.py

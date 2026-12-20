@@ -173,6 +173,9 @@ class UniversalMap:
     # Where each file is written, by the path the server gives (written_as); None: all of them
     # where the server says.
     install_paths: dict[str, str] | None = None
+    # An install would write over a file of another map on the device (mark_waiting), so it is
+    # refused.
+    replaces_other: bool = False
     # The size of each of its files on the device (also those a newer version removes, and, of a
     # map on the device, those GarminDevice.xml lists in another version), by its path in lower
     # case, as mark_waiting found them; None when they are not known (not
@@ -287,6 +290,13 @@ class UniversalMap:
         return [*(written_as(self, f) for f in self.files), *self.files_to_remove]
 
     @property
+    def in_place(self) -> bool:
+        """Its files on the device are those of the answer: up to date, or written and waiting to
+        be taken in."""
+        return self.waiting == WAIT_INSTALL or (
+            self.state == 1 and self.is_reinstall and self.waiting is None)
+
+    @property
     def needs(self) -> frozenset[str]:
         """The files the map uses in the version on the device, by their paths in lower case. Of
         a map that is up to date, or written and waiting to be taken in: its files and its unlock
@@ -294,8 +304,7 @@ class UniversalMap:
         version before shared with other maps): those it does not need. Of any other map all the
         server names: what its version on the device uses is only known from that list; of one
         newer there than the server knows also its files there."""
-        if self.waiting == WAIT_INSTALL or (
-                self.state == 1 and self.is_reinstall and self.waiting is None):
+        if self.in_place:
             return frozenset([*self.writes,
                               *(p.casefold() for p in self.files_to_remove
                                 if p.casefold().endswith(".gma"))])
@@ -698,12 +707,14 @@ def can_install(m: UniversalMap, hidden_trial: bool = False) -> bool:
     with `hidden_trial` (the command line's trial), to a folder of the top level the device
     hides that openExpress's own session read; never to one it hides inside a seen one."""
     return (m.installable and bool(m.files) and m.restricted is not True
-            and m.hidden_inside is None
+            and not m.replaces_other and m.hidden_inside is None
             and (m.hidden_folder is None or (hidden_trial and m.device_sizes is not None)))
 
 
 def cannot_install_reason(m: UniversalMap) -> str:
     """The same reason as cannot_install_message, short, for the line under the map's name."""
+    if m.replaces_other:
+        return _("Cannot be installed: it would replace a file of another map on the device")
     if m.unavailable == PATH_CONFLICT:
         return _("Cannot be installed: two map files would use the same path")
     if m.hidden_folder is not None:
@@ -723,6 +734,11 @@ def cannot_install_message(m: UniversalMap, hidden_trial: bool = False) -> str:
     """Why `m` cannot be installed, the same words in the command line and the window;
     `hidden_trial`: the reasons of the server and the account only (the trial installs into a
     folder the device hides)."""
+    if m.replaces_other:
+        # TRANSLATORS: error of a map install: the file it would write is, on the device, a file of
+        # another map
+        return _("Map “{name}” cannot be installed: it would replace a file of another map on the "
+                 "device.").format(name=m.name)
     if m.unavailable == PATH_CONFLICT:
         return _("Map “{name}” cannot be installed: two files would use the same path "
                  "on the device.").format(name=m.name)
@@ -945,6 +961,7 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
         m.partly_written = False
         m.other_sizes = 0
         m.newer_files = ()
+        m.replaces_other = False
         # Until the files are listed: left rather than replaced, the newer map being there.
         m.left = _shared_with_newer(maps, m)
     wanted = {p for m in maps for p in m.device_paths}
@@ -1017,6 +1034,9 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
                 and (not m.installed or (not m.is_reinstall and new_names))):
             m.waiting = WAIT_INSTALL
     for m in maps:
+        m.replaces_other = m.older_maps and (
+            _listed_for_another(m, maps, listed, present) or _written_by_another(m, maps))
+    for m in maps:
         m.partly_written = _partly_written(m, maps, present)
     for m in maps:
         if not m.listed and m.waiting is None:
@@ -1040,6 +1060,38 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
     for m in removed:
         m.waiting = WAIT_REMOVE
     log_states(storage, maps)
+
+
+def _numbers_by_place(m: UniversalMap, files: list[MapFile]) -> dict[str, str]:
+    """The `files` of `m` by the paths they are written to, in lower case: what the versions of
+    each have in common in their part number."""
+    return {written_as(m, f).casefold(): (_numbered(f.part_number) or (f.part_number, 0))[0]
+            for f in files}
+
+
+def _listed_for_another(m: UniversalMap, maps: list[UniversalMap],
+                        listed: dict[str, list[ListedFile]], present: dict[str, int]) -> bool:
+    """Whether an install of `m` writes over a file on the device that is listed there under other
+    part numbers only. Not when the server names it among the old files of `m` and no other map on
+    the device has such a part number: it is then the same map under a new one."""
+    owners: dict[str, set[str]] = {}
+    for base, files in listed.items():
+        for e in files:
+            owners.setdefault(e.path, set()).add(base)
+    others = {base for other in maps if other is not m and other.listed
+              for base in _numbers_by_place(other, other.files).values()}
+    old = {p.casefold() for p in m.files_to_remove}
+    return any(path in present and path in owners and base not in owners[path]
+               and (path not in old or owners[path] & others)
+               for path, base in _numbers_by_place(m, m.to_write).items())
+
+
+def _written_by_another(m: UniversalMap, maps: list[UniversalMap]) -> bool:
+    """Whether an install of `m` writes over another file of a map that is in place, also one
+    written since the device made its list."""
+    own = _numbers_by_place(m, m.to_write)
+    return any(own.get(path, base) != base for other in maps if other is not m and other.in_place
+               for path, base in _numbers_by_place(other, other.files).items())
 
 
 def _shared_with_newer(maps: list[UniversalMap], target: UniversalMap) -> frozenset[str]:
@@ -1535,6 +1587,8 @@ def _install(
         raise MapError(waiting_message(m))
     if m.newer_on_device:  # Garmin's older version would replace it
         raise MapError(newer_on_device_message(m))
+    # Again: another map may have been written since the list was made.
+    m.replaces_other = m.replaces_other or (m.older_maps and _written_by_another(m, all_maps))
     if not can_install(m, hidden_trial=hidden_trial):
         raise MapError(cannot_install_message(m))
     removing = removal_list(all_maps, m, rewriting=True)

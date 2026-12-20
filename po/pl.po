@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: openexpress\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 16:47+0100\n"
+"POT-Creation-Date: 2026-12-19 21:09+0100\n"
 "PO-Revision-Date: 2026-10-11 02:36+0200\n"
 "Last-Translator: Tomasz Bojanowski\n"
 "Language-Team: none\n"
@@ -13464,13 +13464,20 @@ msgstr "openExpress na razie ich nie usuwa."
 #: openexpress/maps.py
 #, python-brace-format
 msgid ""
-"Cannot be installed: Garmin does not offer this map in your account's country"
-msgstr "Nie można zainstalować: Garmin nie oferuje tej mapy w kraju konta"
+"Cannot be installed: it would replace a file of another map on the device"
+msgstr ""
+"Nie można zainstalować: ta mapa zastąpiłaby na urządzeniu plik innej mapy"
 
 #: openexpress/maps.py
 #, python-brace-format
 msgid "Cannot be installed: two map files would use the same path"
 msgstr "Nie można zainstalować: dwa pliki mapy mają tę samą ścieżkę"
+
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Cannot be installed: Garmin does not offer this map in your account's country"
+msgstr "Nie można zainstalować: Garmin nie oferuje tej mapy w kraju konta"
 
 #: openexpress/maps.py
 #, python-brace-format
@@ -13484,6 +13491,26 @@ msgstr ""
 #, python-brace-format
 msgid "Cannot be installed: the server did not provide all of its files"
 msgstr "Nie można zainstalować: serwer nie podał wszystkich jej plików"
+
+#. TRANSLATORS: error of a map install: the file it would write is, on the device, a file of
+#. another map
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Map “{name}” cannot be installed: it would replace a file of another map on "
+"the device."
+msgstr ""
+"Nie można zainstalować mapy „{name}”: zastąpiłaby na urządzeniu plik innej "
+"mapy."
+
+#: openexpress/maps.py
+#, python-brace-format
+msgid ""
+"Map “{name}” cannot be installed: two files would use the same path on the "
+"device."
+msgstr ""
+"Nie można zainstalować mapy „{name}”: dwa pliki mają tę samą ścieżkę na "
+"urządzeniu."
 
 #. TRANSLATORS: {folder}: a folder the device hides from the file manager, e.g.
 #. .System
@@ -13515,15 +13542,6 @@ msgid ""
 msgstr ""
 "Nie można zainstalować mapy „{name}”: Garmin nie oferuje jej w kraju konta "
 "({country})."
-
-#: openexpress/maps.py
-#, python-brace-format
-msgid ""
-"Map “{name}” cannot be installed: two files would use the same path on the "
-"device."
-msgstr ""
-"Nie można zainstalować mapy „{name}”: dwa pliki mają tę samą ścieżkę na "
-"urządzeniu."
 
 #: openexpress/maps.py
 #, python-brace-format
