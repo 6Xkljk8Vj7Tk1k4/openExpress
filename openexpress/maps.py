@@ -173,6 +173,9 @@ class UniversalMap:
     # Where each file is written, by the path the server gives (written_as); None: all of them
     # where the server says.
     install_paths: dict[str, str] | None = None
+    # The size of each old file the server lists to remove, by its path in lower case, as far as it
+    # gives one; with `older_maps` only.
+    old_sizes: dict[str, int] = field(default_factory=dict)
     # An install would write over a file of another map on the device (mark_waiting), so it is
     # refused.
     replaces_other: bool = False
@@ -851,6 +854,8 @@ def parse_maps(response: dict, *, older_device=None) -> list[UniversalMap]:
             restricted_in=(restricted_in := _restriction(m)),
             restricted=None if restricted_in else False,
             install_paths=_retarget(old_entries, files, on_device) if older else None,
+            old_sizes={_device_path(f["filename"]).casefold(): int(f["sizeinbytes"])
+                       for f in old_entries if older and f.get("sizeinbytes")},
         )
         # Also a file that an install leaves as it is needs a place of its own.
         if older and len(item.writes) < len(files):
@@ -1027,11 +1032,13 @@ def mark_waiting(storage: Storage, maps: list[UniversalMap], device=None) -> Non
         if m.unavailable == PATH_CONFLICT:
             continue
         on_device = [present.get(written_as(m, f).casefold()) == f.size for f in m.to_write]
-        # An update with the very names of the files installed now cannot be told apart.
+        # An update with the very names of the files installed now cannot be told apart, but by the
+        # size of a file it is written over.
         new_names = {written_as(m, f).casefold() for f in m.to_write} - {
             p.casefold() for p in m.files_to_remove}
-        if (on_device and all(on_device)
-                and (not m.installed or (not m.is_reinstall and new_names))):
+        told = new_names or (m.older_maps and any(
+            m.old_sizes.get(written_as(m, f).casefold(), f.size) != f.size for f in m.to_write))
+        if on_device and all(on_device) and (not m.installed or (not m.is_reinstall and told)):
             m.waiting = WAIT_INSTALL
     for m in maps:
         m.replaces_other = m.older_maps and (

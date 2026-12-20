@@ -429,6 +429,25 @@ def test_a_newer_version_the_device_lists_is_not_written_over(served, device_roo
     assert (garmin / "gmapdem1.img").read_bytes() == SHARED[2]
 
 
+def test_an_update_written_over_the_old_file_is_not_offered_again(served, device_root, capsys):
+    """The update has the name of the file it replaced. Until the device is unplugged the server
+    still offers it: the size of the file on the device tells that it is written already."""
+    old = (*ON_THE_DEVICE, b"old image")
+    device_lists(device_root, (old[1], 26, 10, "Garmin", "gmapsup4.img"))
+    (device_root / "GARMIN" / "gmapsup4.img").write_bytes(old[2])
+    server = served(MapServer([offered_map(NORTH, [IMAGE], state=1, remove=[old])]).holds(IMAGE))
+    assert main(["maps"]) == 0
+    assert "2026.20 available" in capsys.readouterr().out
+    assert main(["maps", "update", "--apply"]) == 0
+    asked = list(server.asked)
+    capsys.readouterr()
+    assert main(["maps"]) == 0
+    assert "will be loaded after the device is unplugged" in capsys.readouterr().out
+    assert main(["maps", "update", "--apply"]) == 0
+    assert "All installed maps are up to date." in capsys.readouterr().out
+    assert server.asked == asked
+
+
 def test_the_log_says_a_map_is_written_over_only_when_it_is(served, device_root, caplog):
     device_lists(device_root, (IMAGE[1], 26, 20, "Garmin", "gmapsup6.img"))
     server = served(MapServer([offered_map(NORTH, [IMAGE], state=1)]).holds(IMAGE))
