@@ -308,16 +308,17 @@ of another account) such a map is only marked.
 
 For a device Garmin identifies as `UniversalDetect`, openExpress checks the map types in
 `GarminDevice.xml`. If it lists `PreProgrammedMaps` or a numbered variant such as
-`PreProgrammedMaps4`, and does not list `PreProgrammedNamedMaps`, openExpress matches each map
-file to the device's file list by part number. It prefers an entry with a version. If there is
-no matching entry, it uses the one older file identified by the catalog, when there is exactly
-one. Otherwise it keeps the catalog name. The installation stops if two files would use the
-same path.
+`PreProgrammedMaps4`, and does not list `PreProgrammedNamedMaps`, openExpress writes each map file
+over the same or an older version of it that the device lists, matched by part number. It prefers
+an entry with a version. If there is no matching entry, it uses the one older file identified by
+the catalog, when there is exactly one. Otherwise it keeps the catalog name. A map is not
+installed if two of its files would use the same path, or if it would replace a file of another map
+on the device.
 
 On these devices, openExpress saves each activation code in a `.unl` file beside the map file
 it writes. On a fēnix 6S Pro Solar this cleared the “Cannot authenticate maps” warning. Devices
-with `PreProgrammedNamedMaps`, devices identified as `Universal`, and folders opened with
-`--path` keep the catalog names and receive no `.unl` files.
+with `PreProgrammedNamedMaps` and devices identified as `Universal` keep the catalog names and
+receive no `.unl` files.
 
 Under the device's free space, **Maps use** is what the files of its maps take there, a file several
 maps use counted once; while a folder of them cannot be read, the size is left out. A map with an
