@@ -1282,10 +1282,11 @@ def test_a_folder_of_the_device_is_called_a_folder(navigator, language, text):
         MainWindow.show_own_maps(win, ownmaps.overview(win.session.device, storage, []))
         (own,) = win.sections["maps"].groups
         subtitles = [r.get_subtitle() for r in own.rows if hasattr(r, "get_subtitle")]
-        m = types.SimpleNamespace(name="Made-up City Navigator", hidden_folder="Map")
+        m = maps.parse_maps({"maps": [_trial_map()]})[0]
+        m.hidden_folder = "Map"
         u = types.SimpleNamespace(title="Time zone map", version="9.00", hidden_folder="Map")
         words = [maps.read_only_text("Map"), maps.cannot_install_message(m),
-                 maps.removal_refused(types.SimpleNamespace(unseen=False, **vars(m))),
+                 maps.removal_refused(m),
                  updates.not_installed_here_text(u)]
     assert text in subtitles
     assert all(any(f"{word} Map" in w for word in ("folder", "folderze", "folderu"))
