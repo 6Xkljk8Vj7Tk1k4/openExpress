@@ -325,3 +325,53 @@ def test_an_invalid_device_entry_names_no_destination(served, device_root, folde
     assert install(server) == 0
     assert (device_root / "GARMIN" / "gmapprom7.img").read_bytes() == IMAGE[2]
     assert not list(device_root.rglob("slot.img"))
+
+
+SKI = "Made-up Ski"
+NEW_SKI = ("Garmin/gmapprom4.img", "006-D7672-15", b"made-up slopes " * 30)
+OLD_SKI = [("006-D7672-14", 26, 20, "Garmin", "gmapski.img"),
+           ("006-D7672-14", 0, 0, "Garmin", "gmapprom2.img")]
+
+
+@pytest.mark.parametrize("entries", [OLD_SKI, OLD_SKI[::-1]], ids=["version first", "last"])
+def test_an_update_goes_over_the_old_version_the_device_lists(served, device_root, entries):
+    """The device lists the old version of the map twice, once without a version, and the server
+    names both files to remove: the update is written over the file that has a version."""
+    device_lists(device_root, *entries)
+    garmin = device_root / "GARMIN"
+    (garmin / "gmapski.img").write_bytes(b"old slopes")
+    offer = offered_map(SKI, [NEW_SKI], state=1,
+                        remove=[(f"Garmin/{e[4]}", e[0]) for e in entries])
+    served(MapServer([offer]).holds(NEW_SKI))
+    assert main(["maps", "update", "--apply"]) == 0
+    assert (garmin / "gmapski.img").read_bytes() == NEW_SKI[2]
+    assert not (garmin / "gmapprom4.img").exists() and not (garmin / "gmapprom2.img").exists()
+
+
+def test_a_newer_version_the_device_lists_is_not_written_over(served, device_root):
+    """The device lists the file in a later version than the one offered: it is left, and the map
+    goes under the name the server gives."""
+    newer = ("Garmin/gmapsup6.img", "006-D2222-40", b"newer terrain")
+    device_lists(device_root, (newer[1], 26, 40, "Garmin", "gmapsup6.img"))
+    garmin = device_root / "GARMIN"
+    (garmin / "gmapsup6.img").write_bytes(newer[2])
+    server = served(MapServer([offered_map(NORTH, [IMAGE, SHARED])]).holds(IMAGE, SHARED))
+    assert install(server) == 0
+    assert (garmin / "gmapsup6.img").read_bytes() == newer[2]
+    assert (garmin / "gmapdem1.img").read_bytes() == SHARED[2]
+
+
+def test_the_log_says_a_map_is_written_over_only_when_it_is(served, device_root, caplog):
+    device_lists(device_root, (IMAGE[1], 26, 20, "Garmin", "gmapsup6.img"))
+    server = served(MapServer([offered_map(NORTH, [IMAGE], state=1)]).holds(IMAGE))
+
+    def said():
+        return [r.getMessage() for r in caplog.records if "written over" in r.getMessage()]
+
+    caplog.set_level("INFO")
+    assert main(["maps"]) == 0
+    assert main(["maps", "install", NORTH]) == 0  # a dry run
+    assert said() == []
+    assert install(server) == 0
+    over = "is written over the map on the device: gmapprom7.img -> gmapsup6.img"
+    assert said() == [f"maps: {NORTH} {over}"]
